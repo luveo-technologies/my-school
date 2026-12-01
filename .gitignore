@@ -1,0 +1,10 @@
+node_modules
+.next
+next-env.d.ts
+*.tsbuildinfo
+.env*
+!.env.example
+# The student's own work
+data
+# The free voice for the server, 107 MB. `pnpm voice` gets it.
+server-voice/files
