@@ -1,0 +1,321 @@
+@import 'tailwindcss';
+@import 'tw-animate-css';
+@import 'katex/dist/katex.min.css';
+@import '@fontsource-variable/plus-jakarta-sans/wght.css';
+@import '@fontsource/patrick-hand/400.css';
+@import '@fontsource-variable/inter/wght.css';
+@import '@fontsource-variable/geist-mono/wght.css';
+@import '@fontsource-variable/noto-sans-sinhala/wght.css';
+
+@custom-variant dark (&:is(.dark *));
+@custom-variant lite (&:is(.lite *));
+
+@theme inline {
+  --font-sans: 'Plus Jakarta Sans Variable', 'Inter Variable', 'Noto Sans Sinhala Variable', ui-sans-serif, system-ui, 'Noto Sans Arabic', 'Noto Sans Tamil', sans-serif;
+  --font-hand: 'Patrick Hand', 'Noto Sans Sinhala Variable', 'Comic Sans MS', cursive;
+  --font-mono: 'Geist Mono Variable', ui-monospace, monospace;
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+  --radius-card: 22px;
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  /* Brand colour that stays readable as small text */
+  --color-brand: var(--brand);
+  --color-brand-soft: var(--brand-soft);
+  --color-good: #10b981;
+  --color-good-text: var(--good-text);
+  --color-good-soft: var(--good-soft);
+  --color-warn: #f59e0b;
+  --color-warn-text: var(--warn-text);
+  --color-warn-soft: var(--warn-soft);
+  --color-project: #16a34a;
+  --color-project-text: var(--project-text);
+  --color-project-soft: var(--project-soft);
+  --color-workspace: var(--workspace);
+  --color-paper: var(--paper);
+  --color-rule: var(--rule);
+  --color-night: var(--night);
+  --color-hero: var(--hero);
+  --color-tile-ink: var(--tile-ink);
+  --color-sun: var(--sun);
+  --color-sky-text: var(--sky-text);
+  --color-violet-text: var(--violet-text);
+  --color-coral-text: var(--coral-text);
+  --color-chart-1: var(--brand);
+  --color-chart-2: #10b981;
+  --color-chart-3: #f59e0b;
+  --color-chart-4: var(--sky);
+  --color-chart-5: var(--coral);
+}
+
+:root {
+  --radius: 0.75rem;
+  --background: #f7f9ff;
+  --foreground: #141a3c;
+  --card: #fff;
+  --card-foreground: var(--foreground);
+  --popover: #fff;
+  --popover-foreground: var(--foreground);
+  --primary: #2747e6;
+  --primary-foreground: #fff;
+  --secondary: #e9eefc;
+  --secondary-foreground: var(--foreground);
+  --muted: #eef2fd;
+  --muted-foreground: #535b7e;
+  --accent: #e4eaff;
+  --accent-foreground: var(--foreground);
+  --destructive: oklch(0.55 0.215 27);
+  --border: #d9e0f4;
+  --input: #c3cce8;
+  --ring: #2747e6;
+  --brand: #2747e6;
+  --brand-soft: #e3e9ff;
+  --good-text: #047857;
+  --good-soft: #def7ec;
+  --warn-text: #8a3d0c;
+  --warn-soft: #fff1d6;
+  --project-text: #14733a;
+  --project-soft: #e2f7e9;
+  --workspace: #e9efff;
+  --paper: #fff;
+  --rule: rgb(60 90 220 / 0.11);
+  /* Covers: one colour for each place and each lesson, always with dark ink on top. */
+  --night: #121845;
+  --hero: #2747e6;
+  --tile-ink: #121845;
+  --iris: #93a8ff;
+  --coral: #ff9478;
+  --sun: #ffc83d;
+  --mint: #58dcb5;
+  --sky: #76cdff;
+  /* Extra slide colours. `-line` is for lines and solid parts, `-text` for words. `--on-tone` stands on a solid part. */
+  --sky-text: #0b5f94;
+  --sky-line: #0c86c9;
+  --violet-text: #6431c9;
+  --violet-line: #7a4be8;
+  --coral-text: #b23a14;
+  --coral-line: #e8552b;
+  --on-tone: #fff;
+  --spot: #2747e6;
+  --marker: rgb(255 208 60 / 0.62);
+  color-scheme: light;
+}
+
+.dark {
+  --background: #0f1434;
+  --foreground: #eef1ff;
+  --card-foreground: #eef1ff;
+  --popover-foreground: #eef1ff;
+  --secondary-foreground: #eef1ff;
+  --accent-foreground: #eef1ff;
+  --card: #181f47;
+  --popover: #1c2452;
+  --primary: #4361f5;
+  --secondary: #242d5e;
+  --muted: #202853;
+  --muted-foreground: #a9b3dc;
+  --accent: #2a3470;
+  --destructive: oklch(0.64 0.2 25);
+  --border: #2d376c;
+  --input: #3d4884;
+  --ring: #8fa5ff;
+  --brand: #a3b5ff;
+  --brand-soft: #27327a;
+  --good-text: #4ade9f;
+  --good-soft: #133d3c;
+  --warn-text: #ffcb5c;
+  --warn-soft: #453417;
+  --project-text: #5fdc8a;
+  --project-soft: #15402f;
+  --workspace: #0b0f2a;
+  --paper: #151b40;
+  --rule: rgb(160 180 255 / 0.09);
+  --night: #0a0e28;
+  --hero: #2b48dd;
+  --coral: #f98b6e;
+  --sun: #f7c03a;
+  --mint: #4fd0aa;
+  --sky: #6bc2f5;
+  --sky-text: #8fd6ff;
+  --sky-line: #5bbdf5;
+  --violet-text: #c9b4ff;
+  --violet-line: #a98bff;
+  --coral-text: #ffb09b;
+  --coral-line: #ff8d6e;
+  --on-tone: #10163c;
+  --spot: #ffd54a;
+  --marker: rgb(255 208 60 / 0.3);
+  color-scheme: dark;
+}
+
+@layer base {
+  * { @apply border-border outline-ring/50; }
+  html { @apply bg-background; }
+  body { @apply bg-background text-foreground font-sans antialiased; }
+  h1, h2, h3 { text-wrap: balance; letter-spacing: -0.015em; }
+  p { text-wrap: pretty; }
+  :lang(si), :lang(ta) { line-height: 1.75; letter-spacing: 0; }
+  .katex { font-size: 1.08em; }
+  .katex-display { margin: 0; }
+  button, [role='button'], a, label { touch-action: manipulation; }
+}
+
+/* The app's one motif: the squared page of a maths exercise book. */
+@utility squared {
+  background-color: var(--paper);
+  background-image: linear-gradient(var(--rule) 1px, transparent 1px), linear-gradient(90deg, var(--rule) 1px, transparent 1px);
+  background-size: 24px 24px;
+}
+/* The same squares, drawn on a coloured cover. */
+@utility cover-lines {
+  background-image: linear-gradient(rgb(18 24 69 / 0.07) 1px, transparent 1px), linear-gradient(90deg, rgb(18 24 69 / 0.07) 1px, transparent 1px);
+  background-size: 24px 24px;
+}
+/* Soft light on a coloured card. */
+@utility cover-glow {
+  background-image: radial-gradient(120% 110% at 104% -12%, rgb(255 255 255 / 0.42), transparent 58%), radial-gradient(90% 90% at -8% 118%, rgb(255 255 255 / 0.24), transparent 62%);
+}
+/* Everything inside sits on a cover colour, so it uses dark ink in both themes. */
+@utility on-cover {
+  --foreground: var(--tile-ink);
+  --card-foreground: var(--tile-ink);
+  --muted-foreground: #2a3163;
+  --brand: var(--tile-ink);
+  --brand-soft: rgb(255 255 255 / 0.45);
+  --primary: var(--tile-ink);
+  --primary-foreground: #fff;
+  --ring: var(--tile-ink);
+  --card: rgb(255 255 255 / 0.55);
+  --muted: rgb(255 255 255 / 0.45);
+  --accent: rgb(18 24 69 / 0.12);
+  --accent-foreground: var(--tile-ink);
+  --border: rgb(18 24 69 / 0.25);
+  --warn-text: var(--tile-ink);
+  --warn-soft: rgb(255 255 255 / 0.45);
+  --good-text: var(--tile-ink);
+  --good-soft: rgb(255 255 255 / 0.45);
+  --project-text: var(--tile-ink);
+  background-color: var(--tone);
+  color: var(--tile-ink);
+}
+/* ---------- What a slide is painted on ----------
+   Each one sets its own words and card colours, so every slide stays readable in both themes. */
+.ground { background-color: var(--paper); color: var(--foreground); }
+.ground-paper { background-image: radial-gradient(60cqw 40cqw at 104% -8%, color-mix(in oklab, var(--brand) 13%, transparent), transparent 70%); }
+.ground-violet { background-color: var(--brand-soft); background-image: radial-gradient(50cqw 40cqw at 0% 110%, color-mix(in oklab, var(--violet-line) 20%, transparent), transparent 70%); }
+.ground-grid { background-image: linear-gradient(var(--rule) 1px, transparent 1px), linear-gradient(90deg, var(--rule) 1px, transparent 1px); background-size: 2.4cqw 2.4cqw; }
+.ground-dots { background-image: radial-gradient(circle, color-mix(in oklab, var(--brand) 26%, transparent) 0.16cqw, transparent 0.2cqw); background-size: 2.6cqw 2.6cqw; }
+.ground:is(.ground-night, .ground-ocean, .ground-forest, .ground-plum, .ground-dusk) {
+  --foreground: #f6f8ff; --card-foreground: #f6f8ff; --muted-foreground: rgb(246 248 255 / 0.8); --card: rgb(255 255 255 / 0.1); --border: rgb(255 255 255 / 0.26); --muted: rgb(255 255 255 / 0.13); --accent: rgb(255 255 255 / 0.18); --accent-foreground: #fff;
+  --brand: #b9c8ff; --brand-soft: rgb(255 255 255 / 0.14); --good-text: #86f0c4; --good-soft: rgb(88 220 181 / 0.2); --warn-text: #ffd874; --warn-soft: rgb(255 200 61 / 0.2); --destructive: #ff9f94;
+  --sky-text: #9edcff; --sky-line: #6cc8ff; --violet-text: #d6c6ff; --violet-line: #b9a0ff; --coral-text: #ffbdab; --coral-line: #ff9c80; --on-tone: #10163c; --on-ink: #10163c; --spot: #ffd54a; --marker: rgb(255 208 60 / 0.32);
+}
+.ground-night { background-color: #0b1033; background-image: radial-gradient(circle, rgb(255 255 255 / 0.5) 0.1cqw, transparent 0.14cqw), radial-gradient(circle, rgb(255 255 255 / 0.3) 0.08cqw, transparent 0.12cqw), radial-gradient(55cqw 40cqw at 88% 0%, #2c3fa8, transparent 70%); background-size: 17cqw 13cqw, 11cqw 19cqw, 100% 100%; background-position: 3cqw 2cqw, 7cqw 9cqw, 0 0; }
+.ground-ocean { background-color: #06304f; background-image: radial-gradient(70cqw 30cqw at 50% 112%, #0f8aa6, transparent 72%), linear-gradient(170deg, #07284a, #0a5673); }
+.ground-forest { background-color: #0b3328; background-image: radial-gradient(48cqw 40cqw at 0% 100%, #1f8a5b, transparent 70%), linear-gradient(160deg, #0a2b25, #11533f); }
+.ground-plum { background-color: #2f1047; background-image: radial-gradient(50cqw 42cqw at 100% 100%, #a13a94, transparent 70%), linear-gradient(150deg, #2a0f45, #4d1a68); }
+.ground-dusk { background-color: #2b1a52; background-image: linear-gradient(165deg, #1e1748 10%, #56245f 62%, #8d3b58); }
+.ground:is(.ground-sand, .ground-sky, .ground-mint, .ground-rose, .ground-cover) {
+  --foreground: #141a3c; --card-foreground: #141a3c; --muted-foreground: #3f476b; --card: rgb(255 255 255 / 0.82); --border: rgb(20 26 60 / 0.2); --muted: rgb(20 26 60 / 0.07); --accent: rgb(20 26 60 / 0.1); --accent-foreground: #141a3c;
+  --brand: #2747e6; --brand-soft: rgb(39 71 230 / 0.12); --good-text: #046548; --good-soft: rgb(16 185 129 / 0.18); --warn-text: #7a3608; --warn-soft: rgb(245 158 11 / 0.2); --destructive: #c0281a;
+  --sky-text: #0b5f94; --sky-line: #0c86c9; --violet-text: #6431c9; --violet-line: #7a4be8; --coral-text: #b23a14; --coral-line: #e8552b; --on-tone: #fff; --on-ink: #fff; --spot: #2747e6; --marker: rgb(255 208 60 / 0.7);
+}
+.ground-sand { background-color: #fcf2dd; background-image: radial-gradient(46cqw 36cqw at 100% 0%, #ffdf9b, transparent 70%); }
+.ground-sky { background-color: #e2f2ff; background-image: radial-gradient(50cqw 40cqw at 0% 0%, #b8ddff, transparent 70%); }
+.ground-mint { background-color: #e0f8ee; background-image: radial-gradient(50cqw 40cqw at 100% 100%, #a9ecd0, transparent 70%); }
+.ground-rose { background-color: #ffecee; background-image: radial-gradient(48cqw 40cqw at 100% 0%, #ffc6cd, transparent 70%); }
+.ground.ground-cover { --brand: #141a3c; --violet-text: #141a3c; --sky-text: #141a3c; --coral-text: #141a3c; --coral-line: #141a3c; --spot: #141a3c; --marker: rgb(255 255 255 / 0.62); background-color: var(--tone); background-image: radial-gradient(34cqw 34cqw at 96% 4%, rgb(255 255 255 / 0.42), transparent 70%), radial-gradient(44cqw 34cqw at 0% 110%, rgb(255 255 255 / 0.32), transparent 70%); }
+
+/* A card on a slide. `--c` is its colour. */
+.slab { border-radius: 1.9cqw; }
+.slab[data-look='soft'] { background: color-mix(in oklab, var(--c) 15%, var(--card)); box-shadow: inset 0 0 0 0.16cqw color-mix(in oklab, var(--c) 30%, transparent); }
+/* On the strong colour of a lesson, a tinted card looks dirty, so it is nearly white there. */
+.ground-cover .slab[data-look='soft'] { background: color-mix(in oklab, var(--c) 5%, white); box-shadow: none; }
+.slab[data-look='solid'] { background: var(--c); color: var(--on); }
+.slab[data-look='line'] { border: 0.26cqw solid color-mix(in oklab, var(--c) 62%, transparent); background: color-mix(in oklab, var(--card) 55%, transparent); }
+/* What the class is talking about now. The rest of the page stays readable. */
+/* The whiteboard: a plain board with a soft light on it. */
+.board { background: radial-gradient(120% 90% at 30% 0%, color-mix(in oklab, var(--card) 100%, white 4%), var(--card) 60%, color-mix(in oklab, var(--card) 92%, var(--foreground))); box-shadow: inset 0 0 0 0.9cqw color-mix(in oklab, var(--foreground) 12%, var(--card)); }
+.spot-lift { z-index: 5; transform: scale(1.035); }
+.spot-ring::after { content: ''; position: absolute; inset: -0.7cqw; border-radius: 2.3cqw; border: 0.36cqw solid var(--spot); box-shadow: 0 0 0 0.7cqw color-mix(in oklab, var(--spot) 22%, transparent), 0 1.4cqw 3.4cqw rgb(0 0 0 / 0.28); pointer-events: none; animation: ring-in 0.42s cubic-bezier(0.2, 1.4, 0.4, 1) both; }
+.spot-marker { background: linear-gradient(var(--marker), var(--marker)) no-repeat 0 62% / 0% 78%; border-radius: 0.5cqw; -webkit-box-decoration-break: clone; box-decoration-break: clone; animation: marker 0.75s ease-out forwards; }
+
+@utility hero-glow {
+  background-image: radial-gradient(56% 120% at 92% -18%, rgb(126 160 255 / 0.85), transparent 66%), radial-gradient(52% 100% at -4% 116%, rgb(122 75 232 / 0.75), transparent 68%);
+}
+@utility scroll-thin {
+  scrollbar-width: thin;
+  scrollbar-color: var(--border) transparent;
+}
+@utility safe-bottom {
+  padding-bottom: env(safe-area-inset-bottom);
+}
+
+/* English lesson text inside a right-to-left page keeps its own direction, so full stops stay at the end. */
+[dir='rtl'] :is(p, li, h1, h2, h3, figcaption, blockquote, .bidi) { unicode-bidi: plaintext; }
+[dir='rtl'] .font-mono { direction: ltr; unicode-bidi: isolate; }
+
+/* Comfortable touch targets on phones, set once for every control. */
+@media (max-width: 767px) {
+  /* Buttons are matched by size, because a menu or tooltip around a button renames its slot. */
+  button[data-size]:not([data-slot='switch']), a[data-size], [data-slot='input'], [data-slot='toggle-group-item'],
+  [data-slot='toggle'], [data-slot='dropdown-menu-item'], [data-slot='select-item'], [data-slot='command-item'],
+  [data-slot='dropdown-menu-checkbox-item'], [data-slot='dropdown-menu-radio-item'], [data-slot='input-group'] {
+    min-height: 44px;
+  }
+  button[data-size^='icon'], a[data-size^='icon'], [data-slot='toggle-group-item'] { min-width: 44px; }
+  /* Sinhala and Tamil labels are longer than English: let a full row wrap instead of leaving the screen. */
+  button[data-size]:not([data-size^='icon'], [data-slot='switch']), a[data-size]:not([data-size^='icon']) { max-width: 100%; height: auto; white-space: normal; }
+  [data-slot='tabs-list'] { height: auto !important; }
+  [data-slot='tabs-trigger'], [data-slot='input-group-control'] { min-height: 44px; }
+  [data-slot='switch'] { position: relative; }
+  [data-slot='switch']::after { content: ''; position: absolute; inset: -13px -6px; }
+  [data-slot='dialog-close'], [data-slot='sheet-close'] { min-width: 44px; min-height: 44px; display: grid; place-items: center; }
+}
+
+@media print {
+  html, body { background: #fff !important; color: #000; }
+  @page { margin: 16mm 15mm; }
+  [data-sonner-toaster] { display: none !important; }
+}
+@keyframes ink { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
+@keyframes write { to { clip-path: inset(-20% -4% -20% 0); } }
+@keyframes appear { from { opacity: 0; } to { opacity: 1; } }
+@keyframes ring-in { from { opacity: 0; transform: scale(1.12); } to { opacity: 1; transform: scale(1); } }
+@keyframes marker { to { background-size: 100% 78%; } }
+@keyframes rise { from { opacity: 0; transform: translateY(1.4cqw) scale(0.985); } to { opacity: 1; transform: none; } }
+@keyframes ride { 0% { offset-distance: 0%; opacity: 1; } 92% { offset-distance: 100%; opacity: 1; } 100% { offset-distance: 100%; opacity: 0; } }
+@keyframes pop { 0% { opacity: 0; transform: scale(0.6); } 70% { transform: scale(1.06); } 100% { opacity: 1; transform: none; } }
+@keyframes shake { 0%, 100% { transform: none; } 20%, 60% { transform: translateX(-6px); } 40%, 80% { transform: translateX(6px); } }
+@keyframes confetti { 0% { opacity: 1; transform: translate(0, -4vh) rotate(0); } 80% { opacity: 1; } 100% { opacity: 0; transform: translate(var(--dx), 96vh) rotate(760deg); } }
+@keyframes float-y { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-6px); } }
+@keyframes bar { 0%, 100% { transform: scaleY(0.3); } 50% { transform: scaleY(1); } }
+@keyframes laser { 0%, 100% { transform: scale(1); opacity: 0.95; } 50% { transform: scale(1.35); opacity: 0.6; } }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; }
+}
+.lite *, .lite *::before, .lite *::after {
+  animation-duration: 0.01ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.01ms !important;
+  backdrop-filter: none !important;
+}
