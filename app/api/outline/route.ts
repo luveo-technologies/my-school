@@ -57,6 +57,7 @@ export async function POST(request: Request) {
           };
           const plan = await planInParts({
             request: ask.prompt, pages, kinds: `slide|quiz${ask.interactive ? '|simulation|game' : ''}|project`, call: collect,
+            log: (line) => console.log('[lesson]', JSON.stringify(line)),
             search: async (query) => {
               searchQuery = query;
               send({ type: 'searching', searching: true });

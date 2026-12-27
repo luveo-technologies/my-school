@@ -20,6 +20,8 @@ export interface PartsOptions {
   call: (prompt: string, maxTokens: number) => Promise<string>;
   /** One web search for the query the model asked for. Returns its notes, or '' when none. */
   search: (query: string) => Promise<string>;
+  /** Receives the timing of each step, for the server log. */
+  log?: (line: Record<string, unknown>) => void;
 }
 
 const MAX_FORMAT_TRIES = 3;
@@ -38,11 +40,25 @@ function objectsIn(answer: string): Record<string, unknown>[] {
   });
 }
 
+/** One model call, timed and logged. A failure names the step, so the message says where it stopped. */
+async function step(o: PartsOptions, name: string, prompt: string, maxTokens: number): Promise<string> {
+  const started = Date.now();
+  try {
+    const answer = await o.call(prompt, maxTokens);
+    o.log?.({ step: name, ms: Date.now() - started, chars: answer.length });
+    return answer;
+  } catch (error) {
+    const reason = error instanceof Error ? error.message : String(error);
+    o.log?.({ step: name, ms: Date.now() - started, failed: reason });
+    throw new Error(`Lesson step "${name}" did not finish. ${reason}`);
+  }
+}
+
 const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
 
 export async function planInParts(o: PartsOptions): Promise<PartsPlan> {
   // 1. A title for what the student asked, from the student's own words.
-  const titleAnswer = await o.call(
+  const titleAnswer = await step(o, 'title', 
     `Give a short title, at most 8 words, for a Grade 9 lesson requested like this:\n<student>\n${o.request}\n</student>\nReply with only {"title":"..."}`,
     200,
   );
@@ -53,7 +69,7 @@ export async function planInParts(o: PartsOptions): Promise<PartsPlan> {
   let notes = '';
   let planned: { title: string; type: string }[] = [];
   for (let attempt = 0; attempt < MAX_FORMAT_TRIES; attempt++) {
-    const answer = await o.call(
+    const answer = await step(o, `pages ${attempt + 1}`, 
       `Plan exactly ${o.pages} pages for this lesson:\n<student>\n${o.request}\n</student>\n${notes ? `Web notes:\n${notes}\n` : ''}Reply with one JSON object per line, each with only "title" and "type" (one of ${o.kinds}). No points yet. If information is missing, reply with one line {"tool":"search_web","query":"a focused search","criteria":"what the results must contain"} and nothing else.`,
       900,
     );
@@ -76,7 +92,7 @@ export async function planInParts(o: PartsOptions): Promise<PartsPlan> {
   const groups = [planned.slice(0, half), planned.slice(half)].filter((group) => group.length);
   const pages: PlannedPage[] = [];
   for (const group of groups) {
-    const answer = await o.call(
+    const answer = await step(o, `contents ${groups.indexOf(group) + 1} of ${groups.length}`,
       `Write the contents for these pages of a lesson called "${title}":\n${group.map((page, i) => `${i + 1}. ${page.title} (${page.type})`).join('\n')}\n${notes ? `Web notes, use only facts that fit and cite their websites:\n${notes}\n` : ''}For each page write two short teaching points, each under 100 characters. Reply with one JSON object per line: {"title":"the exact page title","points":["...","..."]}. Nothing else.`,
       1_500,
     );
