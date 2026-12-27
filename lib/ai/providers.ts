@@ -4,7 +4,7 @@ import { z } from 'zod';
 import { KEY_REFUSED } from '@/lib/ai/model-list';
 import { ADDRESS, MODELS, SITE_INFERWAY_TEXT_MODEL, type Provider } from '@/lib/config';
 import { savedKey } from '@/lib/server/keys';
-import { INFERWAY_BUSY_MESSAGE, inferwayBusy } from './inferway-health';
+import { inferwayBusy, inferwayBusyMessage } from './inferway-health';
 import { publicUrl } from './guard';
 import { readJson } from './json';
 
@@ -181,7 +181,7 @@ function completionLine(line: string): string {
 
 /** OpenAI, Inferway and every service with the same format. Both SSE and a bulk JSON completion are accepted. */
 async function* fromOpenAi(config: ModelConfig, ask: Ask, signal: AbortSignal): AsyncGenerator<string> {
-  if (config.provider === 'inferway' && inferwayBusy()) throw new ModelError(INFERWAY_BUSY_MESSAGE);
+  if (config.provider === 'inferway' && inferwayBusy()) throw new ModelError(inferwayBusyMessage());
   const url = await publicUrl(`${config.baseUrl.replace(/\/+$/, '')}/chat/completions`);
   const content = ask.images?.length
     ? [{ type: 'text', text: ask.prompt }, ...ask.images.map((i) => ({ type: 'image_url', image_url: { url: `data:${i.mime};base64,${i.data}` } }))]
