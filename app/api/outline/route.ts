@@ -60,7 +60,7 @@ export async function POST(request: Request) {
             system: inferway ? inferwayVoice(ask.locale) : teacherVoice(ask.locale, ask.pace),
             prompt: `${prompt}${attempt ? '\nYour last answer did not contain a usable complete plan. Write the whole plan, or one explicit web_search request if information is missing.' : ''}`,
             signal: request.signal,
-            ...(inferway ? { stream: false, maxTokens: Math.min(6_000, Math.max(3_000, pages * 500)), silenceMs: 45_000, timeoutMs: 45_000 } : {}),
+            ...(inferway ? { stream: false, maxTokens: Math.min(2_500, Math.max(1_200, pages * 200)), silenceMs: 90_000, timeoutMs: 90_000 } : {}),
           })) {
             raw += piece;
             for (const value of read(piece)) {

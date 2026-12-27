@@ -51,7 +51,7 @@ export async function modelScene(config: ModelConfig, input: Input, onText?: (al
     }
     // Keep each Inferway attempt below the preview's network deadline. A busy
     // provider then falls back immediately during the short cooldown.
-    return { system, prompt: compact, stream: false, retry: false, maxTokens: item.type === 'pbl' ? 10000 : item.type === 'interactive' || item.type === 'code' ? 8000 : 6000, timeoutMs: 45000, silenceMs: 45000 };
+    return { system, prompt: compact, stream: false, retry: false, maxTokens: item.type === 'pbl' ? 10000 : item.type === 'interactive' || item.type === 'code' ? 8000 : 6000, timeoutMs: 90000, silenceMs: 90000 };
   };
   const base = { id: item.id, title: item.title, points: item.points, topic, status: 'ready' as const };
 
