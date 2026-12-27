@@ -101,6 +101,10 @@ test('chat tools are explicit and bounded', () => {
   const tagged = parseChatProtocol('[[teacher]] Let us check. [[tool:web_search]] {"query":"current volcano facts"} [[teacher]] Here is what I found.');
   assert.deepEqual(tagged.filter((event) => event.type === 'search'), [{ type: 'search', query: 'current volcano facts' }]);
   assert.deepEqual(parseChatProtocol('{"tool":"web_search","query":"Kandy weather"}'), [{ type: 'search', query: 'Kandy weather' }]);
+  // Gemini-style JSON replies: bilingual lines and a bare whiteboard action.
+  const bilingual = parseChatProtocol('[[{"sinhala": "පැල ආහාර හදාගන්න", "english": "Plants need sunlight, water, and carbon dioxide to make food."}]]');
+  assert.deepEqual(bilingual.filter((event) => event.type === 'text').map((event) => event.text), ['Plants need sunlight, water, and carbon dioxide to make food.', 'පැල ආහාර හදාගන්න']);
+  assert.deepEqual(parseChatProtocol('[{"action": "open"}]'), [{ type: 'action', action: { type: 'WHITEBOARD_OPEN', clear: false } }]);
   assert.deepEqual(parseChatProtocol('[[tool:web_search]] {"query":""}'), []);
   assert.deepEqual(parseChatProtocol('[[tool:whiteboard]] {"action":"open"}'), [{ type: 'action', action: { type: 'WHITEBOARD_OPEN', clear: false } }]);
   assert.deepEqual(parseChatProtocol('[[tool:whiteboard]] {"action":"remove"}'), [{ type: 'action', action: { type: 'WHITEBOARD_REMOVE', clear: true } }]);

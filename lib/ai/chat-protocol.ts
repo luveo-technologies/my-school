@@ -55,12 +55,45 @@ export function jsonToolEvent(text: string): ChatProtocolEvent | null {
 }
 
 /**
+ * Some models answer with JSON instead of tags: [{"english":"...","sinhala":"..."}],
+ * or [{"action":"open"}] for the whiteboard. Read those shapes too, so the student
+ * never sees raw JSON and the whiteboard still opens.
+ */
+function structuredReply(text: string): ChatProtocolEvent[] | null {
+  const value = readJson(text.trim());
+  if (!value || typeof value !== 'object') return null;
+  const items: Record<string, unknown>[] = [];
+  const walk = (node: unknown) => {
+    if (Array.isArray(node)) node.forEach(walk);
+    else if (node && typeof node === 'object') items.push(node as Record<string, unknown>);
+  };
+  walk(value);
+  const events: ChatProtocolEvent[] = [];
+  let opened = false;
+  for (const item of items) {
+    if (typeof item.action === 'string') {
+      const board = boardEvent(JSON.stringify(item));
+      if (board) events.push(board);
+      continue;
+    }
+    const lines = [item.english ?? item.text, item.sinhala].filter((line): line is string => typeof line === 'string').map((line) => line.trim()).filter(Boolean);
+    for (const line of lines) {
+      if (!opened) { events.push({ type: 'turn', role: 'teacher' }); opened = true; }
+      events.push({ type: 'text', text: line });
+    }
+  }
+  return events.length ? events : null;
+}
+
+/**
  * Reads the small, line-oriented protocol used by classroom chat. Normal role
  * tags remain compatible with the original [[teacher]] format.
  */
 export function parseChatProtocol(text: string): ChatProtocolEvent[] {
   const tool = jsonToolEvent(text);
   if (tool) return [tool];
+  const shaped = structuredReply(text);
+  if (shaped) return shaped;
   const matches = [...text.matchAll(TOKEN)];
   if (!matches.length) {
     const answer = text.trim();
