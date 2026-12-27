@@ -17,7 +17,7 @@ export interface PartsOptions {
   /** The page types allowed, for example "slide|quiz|project". */
   kinds: string;
   /** One model call. It gets a small prompt and returns the text of its answer. */
-  call: (prompt: string, maxTokens: number) => Promise<string>;
+  call: (prompt: string, maxTokens: number, thinking?: 'off') => Promise<string>;
   /** One web search for the query the model asked for. Returns its notes, or '' when none. */
   search: (query: string) => Promise<string>;
   /** Receives the timing of each step, for the server log. */
@@ -41,10 +41,10 @@ function objectsIn(answer: string): Record<string, unknown>[] {
 }
 
 /** One model call, timed and logged. A failure names the step, so the message says where it stopped. */
-async function step(o: PartsOptions, name: string, prompt: string, maxTokens: number): Promise<string> {
+async function step(o: PartsOptions, name: string, prompt: string, maxTokens: number, thinking?: 'off'): Promise<string> {
   const started = Date.now();
   try {
-    const answer = await o.call(prompt, maxTokens);
+    const answer = await o.call(prompt, maxTokens, thinking);
     o.log?.({ step: name, ms: Date.now() - started, chars: answer.length });
     return answer;
   } catch (error) {
@@ -79,6 +79,7 @@ export async function planInParts(o: PartsOptions): Promise<PartsPlan> {
         `pages ${from + 1}-${to}${attempt ? ` try ${attempt + 1}` : ''}`,
         `Plan pages ${from + 1} to ${to} of a ${o.pages}-page lesson:\n<student>\n${o.request}\n</student>\n${planned.length ? `Pages already planned, do not repeat them: ${planned.map((page) => page.title).join('; ')}\n` : ''}${notes ? `Web notes:\n${notes}\n` : ''}Reply with one JSON object per line, each with only "title" and "type" (one of ${o.kinds}). Exactly ${to - from} lines. No points yet. If information is missing, reply with one line {"tool":"search_web","query":"a focused search","criteria":"what the results must contain"} and nothing else.`,
         400,
+        'off',
       );
       const rows = objectsIn(answer);
       const query = rows.map((row) => webRequestFrom(row)).find((q): q is string => !!q);

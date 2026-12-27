@@ -125,6 +125,8 @@ interface Ask {
   stream?: boolean;
   /** Some compact requests should use the built-in fallback instead of a second attempt. */
   retry?: boolean;
+  /** Turn the model's hidden thinking off (Inferway: reasoning_effort none). Use for short, structured answers. */
+  thinking?: 'off';
 }
 
 /** Streams plain text from whichever provider is set. */
@@ -190,9 +192,11 @@ async function* fromOpenAi(config: ModelConfig, ask: Ask, signal: AbortSignal): 
   // askJson below gives larger JSON/page answers their own explicit limit.
   const limits = ask.maxTokens ? { max_tokens: ask.maxTokens } : config.provider === 'inferway' ? { max_tokens: 8_192 } : {};
   const inferwayExtras = config.provider === 'inferway' ? { temperature: 0.2 } : {};
+  const thinkingOff = config.provider === 'inferway' && ask.thinking === 'off' ? { reasoning_effort: 'none' } : {};
   const extras = {
     ...limits,
     ...inferwayExtras,
+    ...thinkingOff,
     ...(ask.json ? { response_format: { type: 'json_object' } } : {}),
   };
   const stream = ask.stream !== false;

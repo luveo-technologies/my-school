@@ -50,9 +50,9 @@ export async function POST(request: Request) {
       try {
         if (inferway) {
           // Small parts: a title, then the page list, then the contents for each half of the pages.
-          const collect = async (prompt: string, maxTokens: number) => {
+          const collect = async (prompt: string, maxTokens: number, thinking?: 'off') => {
             let out = '';
-            for await (const piece of streamText(config, { system: inferwayVoice(ask.locale), prompt, signal: request.signal, maxTokens, silenceMs: 45_000, timeoutMs: 60_000 })) out += piece;
+            for await (const piece of streamText(config, { system: inferwayVoice(ask.locale), prompt, signal: request.signal, maxTokens, thinking, silenceMs: 45_000, timeoutMs: 60_000 })) out += piece;
             return out;
           };
           const plan = await planInParts({
