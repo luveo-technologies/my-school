@@ -4,6 +4,7 @@ import { objectStream } from '@/lib/ai/json';
 import { inferwayVoice, PLAN_WEB_TOOL_RULES, planRules, student, teacherVoice } from '@/lib/ai/prompts';
 import { MAX_SEARCHES, requestedWebSearch, searchWithAI, webRequestFrom } from '@/lib/ai/search';
 import { overrideSchema, streamText, textModel } from '@/lib/ai/providers';
+import { planInParts } from '@/lib/ai/outline-parts';
 import { noteInferwayFailure, noteInferwaySuccess } from '@/lib/ai/inferway-health';
 import { localeSchema, outlineLine, paceSchema } from '@/lib/ai/schemas';
 import type { OutlineItem } from '@/types';
@@ -47,6 +48,47 @@ export async function POST(request: Request) {
       const maxAttempts = MAX_SEARCHES * 2;
       const maxSearches = MAX_SEARCHES;
       try {
+        if (inferway) {
+          // Small parts: a title, then the page list, then the contents for each half of the pages.
+          const collect = async (prompt: string, maxTokens: number) => {
+            let out = '';
+            for await (const piece of streamText(config, { system: inferwayVoice(ask.locale), prompt, signal: request.signal, maxTokens, silenceMs: 45_000, timeoutMs: 60_000 })) out += piece;
+            return out;
+          };
+          const plan = await planInParts({
+            request: ask.prompt, pages, kinds: `slide|quiz${ask.interactive ? '|simulation|game' : ''}|project`, call: collect,
+            search: async (query) => {
+              searchQuery = query;
+              send({ type: 'searching', searching: true });
+              try {
+                const found = await searchWithAI(query, searchAi, request.signal);
+                if (found.warning) send({ type: 'warning', warning: found.warning });
+                foundSources = [...foundSources, ...found.sources].filter((source, i, all) => all.findIndex((other) => other.url === source.url) === i).slice(0, 12);
+                if (found.notes) {
+                  searchNotes = [searchNotes, found.notes].filter(Boolean).join('\n').slice(0, 20_000);
+                  sources = [sources, found.notes].filter(Boolean).join('\n').slice(0, 24_000);
+                }
+                return found.notes;
+              } catch (error) {
+                if (request.signal.aborted) throw error;
+                warning = message(error);
+                return '';
+              } finally {
+                send({ type: 'searching', searching: false });
+              }
+            },
+          });
+          const partItems: OutlineItem[] = [];
+          plan.pages.forEach((page) => {
+            const parsed = outlineLine.safeParse({ title: page.title, type: page.type, points: page.points.length ? page.points : [page.title] });
+            if (parsed.success && !partItems.some((item) => item.title === parsed.data.title)) partItems.push({ ...parsed.data, points: cleanPoints(parsed.data.points, parsed.data.type), id: `p${ask.seed}-${partItems.length}` });
+          });
+          if (partItems.length < 2) throw new Error('The AI did not send a plan.');
+          noteInferwaySuccess();
+          const arranged = arrange(partItems, { topic: title, id: (key) => `p${ask.seed}-${key}`, fill: false });
+          send({ type: 'all', items: arranged, ...(searchNotes ? { notes: searchNotes, sources: foundSources, asked: searchQuery } : {}) });
+          return send({ type: 'done' });
+        }
         for (let attempt = 0; attempt < maxAttempts; attempt++) {
           const notes = `${ask.material ? `Uploaded material:\n${student(ask.material.slice(0, inferway ? 4_000 : 14_000))}\n` : ''}${sources ? `Web notes. Use only facts that fit this class and cite their websites:\n${student(sources.slice(0, inferway ? 2_000 : 9_000))}\n` : ''}${searchFailed ? 'The most recent search returned no usable pages. Try a different focused search if the information is still needed, or say that information is missing.\n' : ''}${searchCount ? `Searches already completed in this answer: ${[...searchedQueries].join(' | ')}. Do not repeat an identical query; if facts conflict, request a different focused search.\n` : ''}${searchFeedback ? `Search feedback: ${student(searchFeedback)}\n` : ''}`;
           const prompt = inferway
