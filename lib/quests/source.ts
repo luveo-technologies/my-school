@@ -1,7 +1,6 @@
 'use client';
 /** Finds the text behind a chapter, a lesson or a typed topic. */
 import type { Course, PaperWish, QuizQuestion, ReviewItem, Subject } from '@/types';
-import { textAbout } from '@/lib/api';
 import { TOPIC_NAMES } from '@/lib/config';
 import { materialOf } from '@/lib/content/make';
 import { gapWords } from './gaps';
@@ -22,22 +21,15 @@ export const levelText = (s: Pick<Subject, 'standard' | 'grade' | 'exam'>) => (s
 /** The place where mistakes about one chapter of a subject are kept. */
 export const placeOf = (subjectId: string, title: string) => `s:${subjectId}:${title}`;
 
-const seen = new Map<string, string>();
 const quizOf = (c?: Course): QuizQuestion[] => c?.scenes.flatMap((s) => (s.content?.type === 'quiz' ? s.content.questions : [])) ?? [];
-/** An article about a typed topic, looked up once. Empty when there is none or no internet. */
-async function article(title: string): Promise<string> {
-  const old = seen.get(title);
-  if (old !== undefined) return old;
-  const text = await textAbout(title).catch(() => '');
-  if (text) seen.set(title, text);
-  return text;
-}
-export async function textOf(unit: Unit, kind: string): Promise<{ text: string; ready: QuizQuestion[] }> {
+export async function textOf(unit: Unit): Promise<{ text: string; ready: QuizQuestion[] }> {
   if (unit.text) return { text: unit.text, ready: [] };
   const course = unit.lessonId ? useLibrary.getState().courses.find((c) => c.id === unit.lessonId) : undefined;
   if (course) return { text: materialOf(course), ready: quizOf(course) };
-  // The app makes its own sums for the maths topics it knows.
-  return { text: isMaths(kind) && (hasSums(unit.title) || maths(unit.title)) ? '' : await article(unit.title), ready: [] };
+  // The app makes its own sums for the maths topics it knows. Other subjects
+  // need their own notes or an explicitly requested AI web search; a chapter
+  // title alone is not permission to fetch an article.
+  return { text: '', ready: [] };
 }
 
 /* ---------- Weak points ---------- */
@@ -72,11 +64,11 @@ export async function unitsFor(wish: PaperWish, all: { subjects: Subject[]; book
   const fromPoint = async (p: WeakPoint): Promise<Ask> => {
     if (p.maths) return { title: p.title, text: '', maths: p.maths, weak: true };
     const unit = titled(all.subjects.find((s) => s.id === p.subjectId), p.title) ?? (p.lessonId ? { title: p.title, lessonId: p.lessonId } : { title: p.title });
-    const { text } = await textOf(unit, p.kind ?? kind);
+    const { text } = await textOf(unit);
     return { title: p.title, text, weak: true, ...(isMaths(p.kind ?? kind) && hasSums(p.title) ? { sums: true } : {}), ready: p.items.flatMap((r) => r.item ?? []) };
   };
   const make = async (u: Unit): Promise<Ask> => {
-    const { text, ready } = await textOf(u, kind);
+    const { text, ready } = await textOf(u);
     const sums = isMaths(kind) && hasSums(u.title);
     const topic = !sums && isMaths(kind) && (!text || !gapWords(text)) ? maths(u.title) : null;
     const point = weak.find((w) => w.title.toLowerCase() === u.title.toLowerCase());

@@ -72,16 +72,19 @@ export function isWorking(text: string): boolean {
 }
 /** A question about a subject the app has no notes on, and that the lesson or the files do not answer. */
 /** One sentence from each website, with the name of the website. */
-function webReply({ text, web = '', asked }: HelpContext): Turn[] {
-  const found = linesFrom(web, asked || text);
-  return [{ role: 'teacher', text: found.length ? `This is what I found on the web.\n${found.map((f) => `${f.text} (${f.host})`).join('\n')}` : 'I found websites about this, but no clear answer in them. Open them and read more.' }];
+export function webReply({ text, web = '', asked, mode }: HelpContext): Turn[] {
+  const found = linesFrom(web, asked || text, mode === 'mentor' ? 1 : 3);
+  const intro = mode === 'mentor' ? 'I found one web fact to help you choose the next small step. Try it yourself first.\n' : 'This is what I found on the web.\n';
+  return [{ role: 'teacher', text: found.length ? `${intro}${found.map((f) => `${f.text} (${f.host})`).join('\n')}` : mode === 'mentor' ? 'I found websites about this, but no clear hint. Open them and choose the next small step yourself.' : 'I found websites about this, but no clear answer in them. Open them and read more.' }];
 }
 export const wantsFact = (ask: HelpContext) => !ask.web && ask.mode !== 'mentor' && ask.topic === 'other' && guessTopic(ask.text) === 'other' && /\?|^(what|who|when|where|why|how|explain|tell|describe)\b/i.test(ask.text.trim()) && words(ask.text).length > 0 && !(ask.material && aboutWhole(ask.text)) && !fromFiles(ask.text, ask.material ?? '');
 export const factReply = (fact: { title: string; text: string }): Turn[] => [{ role: 'teacher', text: `${sentences(fact.text).slice(0, 3).join(' ') || fact.text.slice(0, 300)} This is from Wikipedia, “${fact.title}”.` }];
 export function localReply(ask: HelpContext): Turn[] {
+  // A requested web search is useful even when no AI model is connected.
+  if (ask.web) return webReply(ask);
   if (ask.mode === 'mentor') return mentorReply(ask);
   if (ask.mode === 'study') {
-    const answer = ask.web ? webReply(ask) : ask.material ? wholeReply(ask.text, ask.material) ?? fromFiles(ask.text, ask.material) : null;
+    const answer = ask.material ? wholeReply(ask.text, ask.material) ?? fromFiles(ask.text, ask.material) : null;
     return answer ?? builtInReply(ask).filter((t) => t.role === 'teacher' || t.role === 'assistant').map((t) => ({ ...t, role: 'teacher' }));
   }
   return (ask.topic === 'other' && guessTopic(ask.text) === 'other' && ask.material ? wholeReply(ask.text, ask.material) ?? fromFiles(ask.text, ask.material, true) : null) ?? builtInReply(ask);

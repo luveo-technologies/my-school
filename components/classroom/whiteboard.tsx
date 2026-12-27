@@ -1,5 +1,5 @@
 'use client';
-import { XIcon } from 'lucide-react';
+import { PlayIcon, Trash2Icon, XIcon } from 'lucide-react';
 import { cn } from 'cn';
 import { Button } from '@/components/ui/button';
 import { Rich, Tex } from '@/components/maths/math-text';
@@ -12,7 +12,7 @@ import { INK, TEXT, u } from './slide-view';
 const TONES: Tone[] = ['ink', 'muted', 'primary', 'amber', 'emerald', 'red', 'sky', 'violet', 'coral'];
 
 /** Draws each new shape as if by hand. Shapes from earlier steps are already there. */
-export function Whiteboard({ shapes, freshFrom, onClose }: { shapes: ShownShape[]; freshFrom: number; onClose: () => void }) {
+export function Whiteboard({ shapes, freshFrom, onClose, onRemove, onContinue }: { shapes: ShownShape[]; freshFrom: number; onClose: () => void; onRemove: () => void; onContinue: () => void }) {
   const t = useT();
   const fresh = Math.max(1, shapes.length - freshFrom);
   // The pen goes from shape to shape while the teacher talks: slower for a few shapes, faster for many.
@@ -48,7 +48,11 @@ export function Whiteboard({ shapes, freshFrom, onClose }: { shapes: ShownShape[
         ) : null,
       )}
       {!shapes.length && <p className="absolute inset-0 grid place-items-center text-sm text-muted-foreground">{t('Nothing is drawn on this page.')}</p>}
-      <Button variant="outline" size="icon-sm" className="absolute end-2 top-2 rounded-full bg-card" onClick={onClose} aria-label={t('Close whiteboard')}><XIcon /></Button>
+      <div className="absolute end-2 top-2 flex gap-1">
+        <Button variant="outline" size="sm" className="rounded-full bg-card" onClick={onContinue} aria-label={t('Continue lesson')}><PlayIcon /> <span className="max-sm:sr-only">{t('Continue')}</span></Button>
+        <Button variant="outline" size="icon-sm" className="rounded-full bg-card text-destructive" onClick={onRemove} aria-label={t('Remove whiteboard')}><Trash2Icon /></Button>
+        <Button variant="outline" size="icon-sm" className="rounded-full bg-card" onClick={onClose} aria-label={t('Close whiteboard')}><XIcon /></Button>
+      </div>
     </div>
   );
 }

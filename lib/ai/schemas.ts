@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { GROUNDS, LAYOUTS, TONES } from '@/lib/content/deck';
+import { MAX_QUESTION_PAUSE_MS } from '@/lib/content/pauses';
 
 export const localeSchema = z.enum(['mixed', 'en', 'si', 'ta', 'ar']);
 export const paceSchema = z.enum(['guided', 'standard', 'challenge']);
@@ -90,7 +91,7 @@ export const slideAnswer = z.object({
   ground: z.enum(GROUNDS as [string, ...string[]]).optional().catch(undefined).transform((v) => v as (typeof GROUNDS)[number] | undefined),
   parts: list(part, 8), extras: list(extra, 16),
   board: list(z.object({ after: z.coerce.number().int().min(0).max(12).optional().catch(undefined), write: list(words(90), 5), flow: list(words(48), 8), loop: z.boolean().optional().catch(undefined), draw: list(pen, 24), say: words(700), saySi: maybe(1200) }).refine((b) => b.write.length || b.flow.length || b.draw.length), 5),
-  asks: list(z.object({ after: z.coerce.number().int().min(0).max(12).catch(1), who: words(20), text: words(320), answer: words(700), answerSi: maybe(1200) }), 3),
+  asks: list(z.object({ after: z.coerce.number().int().min(0).max(12).catch(1), who: words(20), text: words(320), answer: words(700), answerSi: maybe(1200), pause: z.coerce.number().int().min(0).max(MAX_QUESTION_PAUSE_MS).optional().catch(undefined) }), 3),
 }).refine((a) => a.parts.length > 0, 'parts: write at least 2 parts, each with a "kind"');
 export const quizAnswer = z.object({
   questions: list(z.object({

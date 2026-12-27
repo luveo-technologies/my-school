@@ -3,7 +3,7 @@ import type { PracticeTopic } from '@/lib/math/generators';
 import { LABS } from './labs';
 import { pictureOf } from './svg';
 
-export interface Picture { src: string; alt: string }
+export interface Picture { src: string; alt: string; source?: { title: string; url: string } }
 const INK = '#121845', BLUE = '#2747E6', IRIS = '#93A8FF', CORAL = '#FF9478', SUN = '#FFC83D', MINT = '#58DCB5', SKY = '#76CDFF', SOFT = '#D5DEFF', GREY = '#6B7394', RED = '#D93A2B', GREEN = '#15803D';
 const esc = (s: string | number) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;');
 const word = (x: number, y: number, s: string | number, size = 17, fill = INK, more = '') => `<text x="${x}" y="${y}" font-size="${size}" fill="${fill}" text-anchor="middle" font-weight="600" ${more}>${esc(s)}</text>`;

@@ -1,6 +1,6 @@
 'use client';
 import { useState } from 'react';
-import { ArrowLeftIcon, ArrowRightIcon, MessagesSquareIcon, MessageSquareTextIcon, MousePointer2Icon, PenToolIcon, PlusIcon, SparklesIcon, SunMediumIcon, Trash2Icon, VideoIcon } from 'lucide-react';
+import { ArrowLeftIcon, ArrowRightIcon, MessagesSquareIcon, MessageSquareTextIcon, MousePointer2Icon, PauseIcon, PenToolIcon, PlayIcon, PlusIcon, SparklesIcon, SunMediumIcon, Trash2Icon, VideoIcon, XIcon } from 'lucide-react';
 import { cn } from 'cn';
 import type { Action, SlideElement, Role, SceneContent } from '@/types';
 import { nameOf } from '@/components/app/avatar';
@@ -12,9 +12,9 @@ import { useT } from '@/lib/i18n';
 import { plainText } from '@/lib/math/plain';
 import { newId } from '@/lib/storage/db';
 
-const SIGN = { SPEAK: MessageSquareTextIcon, SPOTLIGHT: SunMediumIcon, LASER_POINT: MousePointer2Icon, PLAY_VIDEO: VideoIcon, DISCUSSION: MessagesSquareIcon, ROUNDTABLE_DEBATE: MessagesSquareIcon, WHITEBOARD_DRAW: PenToolIcon, INTERACTIVE_UPDATE: SparklesIcon };
+const SIGN = { SPEAK: MessageSquareTextIcon, SPOTLIGHT: SunMediumIcon, LASER_POINT: MousePointer2Icon, PLAY_VIDEO: VideoIcon, DISCUSSION: MessagesSquareIcon, ROUNDTABLE_DEBATE: MessagesSquareIcon, WHITEBOARD_DRAW: PenToolIcon, WHITEBOARD_OPEN: PenToolIcon, WHITEBOARD_HIDE: XIcon, WHITEBOARD_REMOVE: Trash2Icon, CONTINUE: PlayIcon, PAUSE: PauseIcon, INTERACTIVE_UPDATE: SparklesIcon };
 const PART: Record<SlideElement['type'], string> = { text: 'Text', formula: 'Formula', image: 'Picture', table: 'Table', chart: 'Chart', shape: 'Shape', line: 'Line', icon: 'Icon', card: 'Card', video: 'Video', audio: 'Sound', code: 'Code', diagram: 'Diagram' };
-const NAME = { SPEAK: 'Say', SPOTLIGHT: 'Light up', LASER_POINT: 'Point at', PLAY_VIDEO: 'Play video', DISCUSSION: 'Discuss', ROUNDTABLE_DEBATE: 'Discuss', WHITEBOARD_DRAW: 'Whiteboard', INTERACTIVE_UPDATE: 'Move the model' } as const;
+const NAME = { SPEAK: 'Say', SPOTLIGHT: 'Light up', LASER_POINT: 'Point at', PLAY_VIDEO: 'Play video', DISCUSSION: 'Discuss', ROUNDTABLE_DEBATE: 'Discuss', WHITEBOARD_DRAW: 'Whiteboard', WHITEBOARD_OPEN: 'Open whiteboard', WHITEBOARD_HIDE: 'Close whiteboard', WHITEBOARD_REMOVE: 'Remove whiteboard', CONTINUE: 'Continue', PAUSE: 'Short pause', INTERACTIVE_UPDATE: 'Move the model' } as const;
 
 /** The page's steps in the order they happen. */
 export function Timeline({ actions, roles, content, selected, onSelect, onChange }: { actions: Action[]; roles: Role[]; content: SceneContent; selected: string | null; onSelect: (id: string | null) => void; onChange: (next: Action[]) => void }) {

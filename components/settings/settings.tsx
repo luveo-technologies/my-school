@@ -35,6 +35,7 @@ export function Settings() {
   const s = useSettings();
   const { set } = s;
   const status = useServer((x) => x.status);
+  const siteInferway = s.services.text.provider === 'server' && status?.text?.provider === 'inferway';
   const hasVoice = useHasAi('tts');
   const engine = useEngine();
   const voices = useVoices();
@@ -81,10 +82,10 @@ export function Settings() {
           <div className="mt-3 rounded-2xl border bg-card p-4 sm:p-5"><RosterEditor roles={s.roles} onChange={s.setRole} /></div>
         </Part>
         <Part id="models" title={t('AI models')}>
-          <p className="mb-4 text-sm text-muted-foreground">{t('My School works without any key. A key you type here is encrypted and kept in this browser. It is sent only to this site’s server, which passes it to the provider and does not store it.')}</p>
+          <p className="mb-4 text-sm text-muted-foreground">{t('My School works without any key. A key you type here is encrypted in this browser and, when the server has persistent storage, saved there too. The server never returns the key to the browser.')}</p>
           <div className="space-y-3">{SERVICES.map((x) => <ServiceCard key={x.id} service={x} />)}</div>
           <h3 className="mt-8 mb-1 font-medium">{t('A different model for one job')}</h3><p className="mb-3 text-sm text-muted-foreground">{t('For example, a stronger model for lessons and a cheaper one for chat.')}</p>
-          <div className="grid gap-3 sm:grid-cols-2">{JOBS.map(([id, name]) => <div key={id} className="space-y-1.5"><Label htmlFor={`job-${id}`}>{t(name)}</Label><ModelPicker id={`job-${id}`} label={t(name)} service="text" value={s.jobs[id]} none={t('Same as the text model')} onChange={(model) => set({ jobs: { ...s.jobs, [id]: model } })} /></div>)}</div>
+          {siteInferway ? <p className="rounded-2xl border bg-muted p-4 text-sm" dir="ltr">{status?.text?.model}<br /><span className="font-sans text-muted-foreground">{t('Fixed for this site’s Inferway AI. Your own provider key can still choose a model.')}</span></p> : <div className="grid gap-3 sm:grid-cols-2">{JOBS.map(([id, name]) => <div key={id} className="space-y-1.5"><Label htmlFor={`job-${id}`}>{t(name)}</Label><ModelPicker id={`job-${id}`} label={t(name)} service="text" value={s.jobs[id]} none={t('Same as the text model')} onChange={(model) => set({ jobs: { ...s.jobs, [id]: model } })} /></div>)}</div>}
           {status?.locked && <p className="mt-4 text-sm">{t('This site is locked with a class code.')} <Button variant="link" className="h-auto p-0" onClick={() => useServer.setState({ askCode: true })}>{t('Type the code')}</Button></p>}
         </Part>
         <Part id="research" title={t('Research')}><Rows><ResearchSettings /><Row title={t('Teacher view')} note={t('Charts from the log, by student code only.')}><Button variant="outline" asChild><Link href="/teacher">{t('Open')} <ArrowRightIcon className="rtl:rotate-180" /></Link></Button></Row></Rows></Part>

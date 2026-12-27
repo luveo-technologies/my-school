@@ -32,6 +32,15 @@ const WALK: Ground[] = ['cover', 'paper', 'sand', 'night', 'dots', 'mint', 'plum
 export const groundFor = (page: number): Ground => WALK[page % WALK.length];
 const LEFT = 56, WIDE = 888;
 
+/** Keep a displayed heading or card sentence readable without changing the saved lesson text. */
+export function shortText(text: string, max: number): string {
+  // Never cut a formula or a LaTeX command in half. The slide fitter can scale it.
+  if (text.length <= max || /[$\\]/.test(text)) return text;
+  const cut = text.slice(0, Math.max(1, max - 1));
+  const at = cut.lastIndexOf(' ');
+  return `${cut.slice(0, at > max * 0.55 ? at : cut.length).trim()}…`;
+}
+
 /** An arrow from one point to another. */
 export function arrow(id: string, a: Pt, b: Pt, tone: Tone = 'muted', bend = 0, more: { dash?: boolean; arrow?: boolean } = {}): SlideElement {
   return { id, type: 'line', x: Math.min(a.x, b.x), y: Math.min(a.y, b.y), w: Math.abs(b.x - a.x), h: Math.abs(b.y - a.y), start: `${b.y >= a.y ? 't' : 'b'}${b.x >= a.x ? 'l' : 'r'}` as 'tl', tone, arrow: true, ...(bend ? { bend } : {}), ...more };
@@ -46,6 +55,9 @@ function edge(box: Box, to: Pt, air = 8): Pt {
 const mid = (b: Box): Pt => ({ x: b.x + b.w / 2, y: b.y + b.h / 2 });
 
 export function layOut(spec: Spec): SlideContent {
+  // A long web heading is not a slide heading. Keep the full title in the scene, but
+  // give the drawn page a short, two-line-safe title.
+  spec = { ...spec, title: shortText(spec.title.trim() || 'Untitled page', 64) };
   const parts = spec.parts.map((p, i) => ({ ...p, id: p.id ?? `p${i}` })) as (Part & { id: string })[];
   const used = new Set<string>();
   const cards = parts.filter((p): p is Card & { id: string } => p.kind === 'card').slice(0, 6).map((c, i): Card & { id: string } => {
@@ -131,7 +143,14 @@ export function layOut(spec: Spec): SlideContent {
   }
   if (note) out.push({ id: note.id, type: 'card', x: LEFT, y: bottom + 16, w: WIDE, h: 60, tone: note.tone ?? 'amber', look: 'line', row: true, icon: iconNamed(note.icon) ?? 'bulb', text: note.text });
   if (spec.credit) out.push({ id: 'credit', type: 'text', x: LEFT, y: 534, w: WIDE, h: 22, text: spec.credit, size: 13, tone: 'muted' });
-  return { type: 'slide', background: spec.ground ?? 'paper', elements: [...out, ...(spec.extras ?? [])] };
+  const elements = [...out, ...(spec.extras ?? [])].map((e): SlideElement => {
+    // A bad arrangement must never create a negative or off-page box. Keep the
+    // calculated layout where possible, and only clamp elements that need it.
+    const w = Math.max(e.type === 'line' ? 0 : 1, Math.min(1000, e.w || 1));
+    const h = Math.max(e.type === 'line' ? 0 : 1, Math.min(563, e.h || 1));
+    return { ...e, w, h, x: Math.max(0, Math.min(1000 - w, e.x || 0)), y: Math.max(0, Math.min(563 - h, e.y || 0)) };
+  });
+  return { type: 'slide', background: spec.ground ?? 'paper', elements };
 }
 const round = (b: Box): Box => ({ x: Math.round(b.x), y: Math.round(b.y), w: Math.round(b.w), h: Math.round(b.h) });
 /** Long formulas get a smaller size, so that they stay inside their box. */
@@ -223,30 +242,33 @@ function scene(out: SlideElement[], box: Box, icons: string[]) {
 
 /* ---------- From plain sentences ---------- */
 /** "Magma is melted rock" becomes a card called Magma. A sentence that names nothing stays whole. */
-export function pointCard(point: string, id: string): Part {
+export function pointCard(point: string, id: string, max = 170): Part {
   const text = point.trim();
   // A website can be the name of a card too: "britannica.com: A volcano is …". A long one may break before its dots.
   const site = text.match(/^((?:[a-z0-9-]+\.)+[a-z]{2,8}):\s+(.{4,})$/s);
-  if (site) return { kind: 'card', id, title: site[1].replace(/\./g, '\u200b.'), text: site[2] };
+  if (site) return { kind: 'card', id, title: site[1].replace(/\./g, '\u200b.'), text: shortText(site[2], max) };
   const label = text.match(/^([^:.!?$]{2,34}):\s+(.{4,})$/s);
-  if (label) return { kind: 'card', id, title: label[1], text: up(label[2]) };
+  if (label) return { kind: 'card', id, title: shortText(label[1], 48), text: shortText(up(label[2]), max) };
   const named = text.match(/^(?:The |An? )?((?:[\p{L}’'-]+ ){0,2}[\p{L}’'-]+) (?:is|are|means) ((?!the (?:same|only)|not |also |now |then |very |so )[^]{12,})$/u);
-  if (named && !/^(?:it|this|that|these|those|they|he|she|we|you|there|here|what|which|who|one|some|many|most|all|each|every|if|when|because|but|and|so)\b/i.test(named[1]) && !/\b(?:which|that|who|when|if|and|to|of|in|can|will)\b/i.test(named[1])) return { kind: 'card', id, title: up(named[1]), text: up(named[2]) };
-  return { kind: 'card', id, text };
+  if (named && !/^(?:it|this|that|these|those|they|he|she|we|you|there|here|what|which|who|one|some|many|most|all|each|every|if|when|because|but|and|so)\b/i.test(named[1]) && !/\b(?:which|that|who|when|if|and|to|of|in|can|will)\b/i.test(named[1])) return { kind: 'card', id, title: shortText(up(named[1]), 48), text: shortText(up(named[2]), max) };
+  return { kind: 'card', id, text: shortText(text, max) };
 }
 const up = (s: string) => (s ? s[0].toUpperCase() + s.slice(1) : s);
 /** One strong sentence for the top of a page, when the first point is short enough. */
 export function fromPoints({ title, points, page, picture, credit, first, prefix = 'point' }: { title: string; points: string[]; page: number; picture?: { src: string; alt: string }; credit?: string; first?: boolean; prefix?: string }): SlideContent {
   const kept = points.slice(0, 6);
+  // Six long article sentences in six small cards are unreadable. The full sentences
+  // remain in the scene and teacher speech; the drawn cards use concise versions.
+  const limit = kept.length > 4 ? 120 : kept.length > 2 ? 150 : 190;
   const visual: Part[] = picture ? [{ kind: 'picture', id: 'picture', ...picture }] : [];
   const ordered = /\b(?:steps?|stages?|process|how (?:it|they|to)|order|works?)\b/i.test(title);
   if (first && kept.length) {
     const [lead, ...rest] = kept;
-    const content = layOut({ title, lead, layout: 'hero', ground: groundFor(page), credit, parts: [...rest.slice(0, 3).map((p, i) => pointCard(p, `${prefix}${i + 1}`)), ...visual] });
+    const content = layOut({ title, lead: shortText(lead, 150), ground: groundFor(page), credit, parts: [...rest.slice(0, 3).map((p, i) => pointCard(p, `${prefix}${i + 1}`, limit)), ...visual] });
     // The first sentence is the big line of the page, and the class points at it by this name.
     return { ...content, elements: content.elements.map((e) => (e.id === 'lead' ? { ...e, id: `${prefix}0` } : e)) };
   }
-  return layOut({ title, layout: ordered && !picture ? 'steps' : 'cards', ground: groundFor(page), credit, parts: [...kept.map((p, i) => pointCard(p, `${prefix}${i}`)), ...visual] });
+  return layOut({ title, layout: ordered && !picture ? 'steps' : 'cards', ground: groundFor(page), credit, parts: [...kept.map((p, i) => pointCard(p, `${prefix}${i}`, limit)), ...visual] });
 }
 /** Lists with dots from older lessons are shown in the new way. The saved lesson itself is not changed. */
 export function renew(content: SlideContent, page: number): SlideContent {

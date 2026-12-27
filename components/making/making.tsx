@@ -19,6 +19,7 @@ import { useT } from '@/lib/i18n';
 import { coverOf, toneVar } from '@/lib/tone';
 import { useLibrary } from '@/stores/library';
 import { useRun, writePages } from '@/stores/run';
+import { displayScenes } from '@/lib/content/reveal';
 import type { Stage, Thing, ThingKind } from './stage';
 
 export function MakingRoute() {
@@ -46,19 +47,20 @@ function Making({ course }: { course: Course }) {
   const { run, live, busy, warning, openFor } = useRun();
   const [picked, setPicked] = useState<string | null>(null);
   const outline = run?.courseId === course.id ? run.outline : undefined;
+  const scenes = useMemo(() => displayScenes(course.scenes), [course.scenes]);
   const kind = (s: Scene): ThingKind => {
     const c = s.content;
     if (c) return (c.type === 'interactive' ? (isGame(c) ? 'game' : 'simulation') : c.type === 'pbl' ? 'project' : c.type) as ThingKind;
     return kindOf(s.plan ?? outline?.find((o) => o.id === s.id) ?? { type: 'slide' }) as ThingKind;
   };
   useEffect(() => { void openFor(course).then(() => writePages(course.id)); }, [course.id]);
-  const things = useMemo(() => course.scenes.map((s): Thing => ({ id: s.id, kind: kind(s), state: live[s.id] ? 'writing' : s.status === 'pending' ? 'waiting' : s.status })), [course.scenes, live, outline]);
-  const now = course.scenes.filter((s) => live[s.id]);
+  const things = useMemo(() => scenes.map((s): Thing => ({ id: s.id, kind: kind(s), state: live[s.id] ? 'writing' : s.status === 'pending' ? 'waiting' : s.status })), [scenes, live, outline]);
+  const now = scenes.filter((s) => live[s.id]);
   const made = course.scenes.filter((s) => s.status === 'ready' && !live[s.id]).length;
   const failed = course.scenes.filter((s) => s.status === 'failed' && !live[s.id]);
   const working = busy.some((b) => b.startsWith(course.id)) || now.length > 0;
   const done = !working && course.scenes.every((s) => s.status !== 'pending');
-  const look = course.scenes.find((s) => s.id === picked);
+  const look = scenes.find((s) => s.id === picked);
   const start = course.scenes[0]?.status === 'ready' || (done && made > 0);
   return (
     <div style={toneVar(coverOf(course))} className="dark relative flex min-h-dvh flex-col overflow-x-clip bg-[#090d2b] bg-[radial-gradient(70%_60%_at_50%_38%,#26349a_0%,#121a55_45%,transparent_78%)] text-foreground">
@@ -77,10 +79,10 @@ function Making({ course }: { course: Course }) {
         {warning && <p className="mx-auto max-w-2xl rounded-2xl bg-warn-soft px-4 py-2.5 text-center text-sm text-warn-text">{t(warning)}</p>}
         <div className={cn('grid gap-3', done ? 'lg:grid-cols-[1fr_24rem] lg:items-start' : 'sm:grid-cols-2')}>
           {!done && <AnimatePresence mode="popLayout" initial={false}>{now.slice(0, 2).map((s) => <Now key={s.id} scene={s} kind={kind(s)} page={course.scenes.indexOf(s) + 1} text={live[s.id].text} since={live[s.id].since} />)}</AnimatePresence>}
-          {(look || done) && <div className={cn(!done && 'sm:col-span-2')}>{look ? <Look scene={look} kind={kind(look)} page={course.scenes.indexOf(look) + 1} course={course} onClose={() => setPicked(null)} /> : <Pages course={course} kind={kind} onPick={setPicked} />}</div>}
+          {(look || done) && <div className={cn(!done && 'sm:col-span-2')}>{look ? <Look scene={look} kind={kind(look)} page={course.scenes.indexOf(look) + 1} course={course} onClose={() => setPicked(null)} /> : <Pages scenes={scenes} kind={kind} onPick={setPicked} />}</div>}
           {done && <PlanChat made className="bg-white/6" />}
         </div>
-        {!done && <Pages course={course} kind={kind} onPick={setPicked} small />}
+        {!done && <Pages scenes={scenes} kind={kind} onPick={setPicked} small />}
         {failed.length > 0 && !working && <div className="flex flex-wrap items-center justify-center gap-3 text-sm"><p>{failed.length === 1 ? t('1 page could not be made.') : t('{n} pages could not be made.', { n: failed.length })}</p><Button variant="outline" onClick={() => failed.forEach((s) => void writePages(course.id, s.id))}><RefreshCwIcon /> {t('Try again')}</Button></div>}
       </div>
     </div>
@@ -119,12 +121,12 @@ function Look({ scene, kind, page, course, onClose }: { scene: Scene; kind: Thin
     </article>
   );
 }
-function Pages({ course, kind, onPick, small }: { course: Course; kind: (s: Scene) => ThingKind; onPick: (id: string) => void; small?: boolean }) {
+function Pages({ scenes, kind, onPick, small }: { scenes: Scene[]; kind: (s: Scene) => ThingKind; onPick: (id: string) => void; small?: boolean }) {
   const t = useT();
   const live = useRun((s) => s.live);
   return (
     <ol className={cn('grid gap-2.5', small ? 'grid-cols-[repeat(auto-fit,minmax(8.5rem,1fr))]' : 'grid-cols-2 sm:grid-cols-3')} aria-label={t('Pages')}>
-      {course.scenes.map((s, i) => {
+      {scenes.map((s, i) => {
         const { Icon } = KIND_LOOK[kind(s)];
         const waiting = s.status === 'pending' && !live[s.id];
         return (

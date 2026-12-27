@@ -11,8 +11,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
-import { makeImage, useHasAi } from '@/lib/api';
-import { isDrawn } from '@/lib/content/svg';
+import { webImage } from '@/lib/api';
 import { shrinkImage } from '@/lib/files';
 import { useT } from '@/lib/i18n';
 import { coverOf, toneVar } from '@/lib/tone';
@@ -70,7 +69,6 @@ export function Editor({ course, index, onDone }: { course: Course; index: numbe
   const [drag, setDrag] = useState<number | null>(null);
   const [busy, setBusy] = useState(false);
   const [drawing, setDrawing] = useState<'new' | 'change' | null>(null);
-  const canPaint = useHasAi('image');
   const stage = useRef<HTMLDivElement>(null);
   const file = useRef<HTMLInputElement>(null);
   const scene = now.scenes[Math.min(page, now.scenes.length - 1)];
@@ -114,8 +112,9 @@ export function Editor({ course, index, onDone }: { course: Course; index: numbe
   const drawImage = async () => {
     setBusy(true);
     try {
-      add({ type: 'image', x: 300, y: 130, w: 400, h: 300, src: await makeImage(`A clear, simple teaching picture for the slide "${scene.title}". ${scene.points.join(' ')} No text in the picture.`), alt: scene.title });
-    } catch (e) { toast.error(e instanceof Error ? t(e.message) : t('The picture could not be made.')); }
+      const picture = await webImage(`${scene.title} ${scene.points.join(' ')}`);
+      add({ type: 'image', x: 300, y: 130, w: 400, h: 300, src: picture.src, alt: picture.alt, source: picture.source });
+    } catch (e) { toast.error(e instanceof Error ? t(e.message) : t('The picture could not be found.')); }
     setBusy(false);
   };
 
@@ -173,7 +172,7 @@ export function Editor({ course, index, onDone }: { course: Course; index: numbe
         {tool(SigmaIcon, t('Formula'), () => add(START.formula))}
         <DropdownMenu>
           <DropdownMenuTrigger asChild><Button variant="ghost" size="icon-sm" aria-label={t('Picture')} disabled={!slide || busy}><ImageIcon /></Button></DropdownMenuTrigger>
-          <DropdownMenuContent><DropdownMenuItem onSelect={() => file.current?.click()}>{t('Choose a picture')}</DropdownMenuItem><DropdownMenuItem onSelect={() => setDrawing('new')}>{t('Draw with code')}</DropdownMenuItem>{canPaint && <DropdownMenuItem onSelect={() => void drawImage()}>{t('Paint one with AI')}</DropdownMenuItem>}{element?.type === 'image' && isDrawn(element.src) && <DropdownMenuItem onSelect={() => setDrawing('change')}>{t('Change the picture')}</DropdownMenuItem>}</DropdownMenuContent>
+          <DropdownMenuContent><DropdownMenuItem onSelect={() => file.current?.click()}>{t('Choose a picture')}</DropdownMenuItem><DropdownMenuItem onSelect={() => setDrawing('new')}>{t('Find a picture from the web')}</DropdownMenuItem><DropdownMenuItem onSelect={() => void drawImage()}>{t('Find one for this page')}</DropdownMenuItem>{element?.type === 'image' && <DropdownMenuItem onSelect={() => setDrawing('change')}>{t('Change the picture')}</DropdownMenuItem>}</DropdownMenuContent>
         </DropdownMenu>
         {tool(TableIcon, t('Table'), () => add(START.table))}
         {tool(BarChart3Icon, t('Chart'), () => add(START.chart))}
@@ -245,7 +244,7 @@ export function Editor({ course, index, onDone }: { course: Course; index: numbe
       {drawing && (
         <DrawDialog
           lesson={now.title} start={scene.title} old={drawing === 'change' && element?.type === 'image' ? element : undefined} onClose={() => setDrawing(null)}
-          onDone={({ src, alt }) => { if (drawing === 'change') patch({ src, alt }); else add({ type: 'image', x: 330, y: 130, w: 340, h: 340, src, alt }); setDrawing(null); }}
+          onDone={({ src, alt, source }) => { if (drawing === 'change') patch({ src, alt, source }); else add({ type: 'image', x: 330, y: 130, w: 340, h: 340, src, alt, source }); setDrawing(null); }}
         />
       )}
       <Dialog open={roster} onOpenChange={setRoster}>

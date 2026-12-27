@@ -17,15 +17,15 @@ function isPrivate(address: string): boolean {
  * Checks an address typed by a user before the server calls it, so nobody can
  * use the app to reach private machines. Set ALLOW_LOCAL_MODELS=1 to use Ollama or LM Studio.
  */
-export async function publicUrl(input: string): Promise<URL> {
+export async function publicUrl(input: string, options: { allowHttp?: boolean; allowLocal?: boolean } = {}): Promise<URL> {
   let url: URL;
   try {
     url = new URL(input);
   } catch {
     throw new Error('That web address is not valid.');
   }
-  if (process.env.ALLOW_LOCAL_MODELS === '1') return url;
-  if (url.protocol !== 'https:') throw new Error('The address must start with https://');
+  if (process.env.ALLOW_LOCAL_MODELS === '1' && options.allowLocal !== false) return url;
+  if (url.protocol !== 'https:' && !(options.allowHttp && url.protocol === 'http:')) throw new Error('The address must start with https://');
   const found = await lookup(url.hostname.replace(/^\[|\]$/g, ''), { all: true }).catch(() => []);
   if (!found.length) throw new Error('That address could not be found.');
   if (found.some((f) => isPrivate(f.address))) throw new Error('That address points to a private network.');

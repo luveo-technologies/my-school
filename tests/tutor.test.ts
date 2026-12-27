@@ -90,7 +90,7 @@ test('doctor keeps to the promised shape', () => {
 });
 test('every page of every built-in course is sound', () => {
   const scenes: Scene[] = [];
-  for (const topic of ['fractions', 'linear equation', 'simultaneous', 'inequality', 'formula', 'graph', 'mean', 'word problem', 'photosynthesis'])
+  for (const topic of ['fractions', 'linear equation', 'simultaneous', 'inequality', 'formula', 'graph', 'mean', 'word problem'])
     for (const pace of ['guided', 'standard', 'challenge'] as const) {
       const o = builtInOutline({ prompt: `Teach me ${topic}`, pace, interactive: true, material: '', seed: 3 });
       assert.ok(o.items.length >= 3);
@@ -117,6 +117,11 @@ test('every page of every built-in course is sound', () => {
       }
   }
 });
+test('a subject without notes or an explicit search does not invent placeholder pages', () => {
+  const plan = builtInOutline({ prompt: 'Photosynthesis in 1HR?', pace: 'guided', interactive: true, material: '', seed: 3 });
+  assert.deepEqual(plan.items, []);
+  assert.equal(plan.title, 'Photosynthesis');
+});
 test('replies stay on the topic', () => {
   const ctx = { topic: 'linear-equations' as const, title: 'x', points: ['a'], turn: 0 };
   assert.match(builtInReply({ ...ctx, text: 'why do we do both sides?' })[0].text, /balance/);
@@ -139,15 +144,18 @@ test('a text on any subject becomes a whole lesson', () => {
   for (const pace of ['guided', 'standard', 'challenge'] as const) {
     const items = generalOutline({ title: 'Photosynthesis', text: TEXT, pace, interactive: true, seed: 5, credit: 'Shortened from somewhere.' })!;
     assert.ok(items.some((i) => i.type === 'quiz') && items.some((i) => i.type === 'slide'));
-    // The whole plan also has a simulation, one game and a project, and each page is ready to use.
+    // With no activity request, the fallback keeps useful notes without forcing
+    // a game, project, quiz or summary into a fixed agenda.
     const plan = builtInOutline({ prompt: 'Photosynthesis', pace, interactive: true, material: TEXT, seed: 5 }).items;
-    const kinds = plan.filter((i) => i.type !== 'slide' && i.type !== 'quiz').map((i) => i.want ?? i.type).sort();
-    assert.deepEqual(kinds, ['game', 'pbl', 'simulation'], pace);
+    // Check every page, including quizzes and slide-shaped recap pages. A plain
+    // prompt must not inherit the fallback's quiz or summary candidates.
+    assert.ok(plan.every((i) => i.type === 'slide'), `${pace}: fallback added an activity`);
+    assert.ok(plan.every((i) => i.make?.page !== 'recap' && !/^(?:what to remember|summary|recap)\b/i.test(i.title)), `${pace}: fallback added a recap`);
     for (const item of plan) assert.notEqual(builtInScene(item, { topic: 'other', pace, seed: 5, material: TEXT }).content, undefined);
-    // Without the extras there are only slides and quizzes, and still one project.
     const plain = builtInOutline({ prompt: 'Photosynthesis', pace, interactive: false, material: TEXT, seed: 5 }).items;
-    assert.ok(plain.every((i) => i.type === 'slide' || i.type === 'quiz' || i.type === 'pbl'));
-    assert.equal(plain.filter((i) => i.type === 'pbl').length, 1);
+    assert.ok(plain.every((i) => i.type === 'slide'));
+    assert.ok(plain.every((i) => i.make?.page !== 'recap' && !/^(?:what to remember|summary|recap)\b/i.test(i.title)));
+    assert.equal(plain.filter((i) => i.type === 'pbl').length, 0);
     assert.ok(!JSON.stringify(items).includes('reference list'));
     for (const item of items) {
       const scene = generalScene(item, { seed: 5, material: TEXT });
@@ -162,6 +170,11 @@ test('a text on any subject becomes a whole lesson', () => {
       }
     }
   }
+  const requested = builtInOutline({ prompt: 'Photosynthesis with a quiz, a game, a simulation, a project and a summary', pace: 'guided', interactive: true, material: TEXT, seed: 5 }).items;
+  for (const kind of ['quiz', 'game', 'simulation', 'pbl']) assert.ok(requested.some((item) => item.type === kind || item.want === kind), `requested ${kind}`);
+  assert.ok(requested.some((item) => /^What to remember/.test(item.title)), 'a requested summary is kept');
+  assert.equal(requested[0].title, 'What is photosynthesis?', 'activity words do not leak into the title');
+  for (const item of requested) assert.notEqual(builtInScene(item, { topic: 'other', pace: 'guided', seed: 5, material: TEXT }).content, undefined);
   assert.ok(makeQuestions(TEXT, 'Photosynthesis', 9, 8).length >= 3);
   // Short notes still give a quiz, with four different choices and one right answer.
   const notes = '# The human heart\nThe heart is a muscle that pumps blood around the body. It has four chambers. The two upper chambers are called atria. The two lower chambers are called ventricles.\n# Blood vessels\nArteries carry blood away from the heart. Veins carry blood back to the heart. Capillaries are tiny vessels where oxygen moves into the cells. Valves stop the blood from flowing backwards.\n# Keeping it healthy\nRegular exercise makes the heart stronger. Smoking damages the walls of the arteries. A diet with less salt lowers the pressure of the blood.';
@@ -176,11 +189,21 @@ test('other subjects are not taken for maths', () => {
   for (const p of ['History of Kandy', 'Languages of Sri Lanka', 'The Bronze Age', 'Chemical equations', 'Mountain ranges', 'Gender inequality', 'What does democracy mean?', 'Data storage', 'My favourite subject']) assert.equal(guessTopic(p), 'other', p);
   for (const p of ['Adding fractions', 'Solve equations', 'The mean of a list', 'Line graphs', 'Changing the subject of a formula', 'Turning a story into an equation', 'Inequalities']) assert.notEqual(guessTopic(p), 'other', p);
 });
-test('every maths lesson has a project too, with or without the extras', () => {
+test('built-in maths plans add a project only when the student requests it', () => {
   for (const topic of PRACTICE_TOPICS) for (const interactive of [true, false]) {
     const { items } = builtInOutline({ prompt: TOPIC_NAMES[topic].en, pace: 'guided', interactive, material: '', seed: 3 });
-    assert.equal(items.filter((i) => i.type === 'pbl').length, 1, `${topic} ${interactive}`);
+    assert.equal(items.filter((i) => i.type === 'pbl').length, 0, `${topic} ${interactive}`);
+    assert.ok(items.every((i) => i.type === 'slide' && i.make?.page !== 'play' && i.make?.page !== 'quiz' && i.make?.page !== 'recap'), `${topic} does not force an activity or recap`);
+    assert.ok(items.every((i) => !/^(?:what to remember|summary|recap)\b/i.test(i.title)), `${topic} does not force a recap`);
+    const requested = builtInOutline({ prompt: `${TOPIC_NAMES[topic].en} with a project`, pace: 'guided', interactive, material: '', seed: 3 });
+    assert.equal(requested.items.filter((i) => i.type === 'pbl').length, 1, `${topic} ${interactive} requested`);
   }
+});
+test('built-in maths plans keep every explicitly requested activity', () => {
+  const { items } = builtInOutline({ prompt: 'Linear equations with a quiz, a simulation, a game, a project and a summary', pace: 'guided', interactive: true, material: '', seed: 3 });
+  for (const kind of ['quiz', 'game', 'simulation', 'pbl']) assert.ok(items.some((item) => item.type === kind || item.want === kind), `requested ${kind}`);
+  assert.ok(items.some((item) => item.make?.page === 'recap' || /^What to remember/.test(item.title)), 'a requested summary is kept');
+  assert.equal(items[0].title, 'What is an equation?', 'activity words do not leak into the title');
 });
 test('a project is a path of levels, and never asks for code', () => {
   for (const topic of ['other', ...PRACTICE_TOPICS] as const) for (const length of Object.keys(LENGTHS) as (keyof typeof LENGTHS)[]) for (const style of Object.keys(STYLES) as (keyof typeof STYLES)[]) {
@@ -217,7 +240,7 @@ test('levels from a model are checked, and a longer project always shows its wor
   assert.deepEqual(questFrom({ levels: long }, { length: 'quick' })!.levels.map((l) => l.title), ['L0', 'L1', 'L2', 'L6']);
   assert.equal(questFrom({ levels: levels.slice(3) }), undefined);
 });
-test('a lesson starts with what it is', () => {
+test('a model plan keeps its order while titles and notes are cleaned', () => {
   const raw = [
     { id: '1', title: 'Why Photosynthesis Matters', type: 'slide' as const, points: ['It gives us air.', 'This lesson is about 10 minutes: 6 to learn, 2 for a quiz'] },
     { id: '2', title: 'Quick Quiz: 5 Questions', type: 'quiz' as const, points: ['1. What gas do plants need?', 'Answers: carbon dioxide', 'The two gases'] },
@@ -225,12 +248,12 @@ test('a lesson starts with what it is', () => {
     { id: '4', title: 'Inside a leaf', type: 'slide' as const, points: ['b'] },
   ];
   const plan = arrange(raw, { topic: 'Photosynthesis', id: (k) => k, fill: true });
-  assert.equal(plan[0].title, 'What is photosynthesis?');
-  assert.ok(plan.findIndex((p) => p.id === '1') > plan.findIndex((p) => p.id === '4'), 'why it matters comes after how it works');
-  assert.equal(plan.at(-1)!.title, 'What to remember');
-  assert.equal(plan.at(-2)!.type, 'pbl');
+  assert.deepEqual(plan.map((p) => p.id), ['1', '2', '3', '4']);
+  assert.equal(plan[0].title, 'Why Photosynthesis Matters');
+  assert.equal(plan.at(-1)!.id, '4', 'the model chose the final page');
   assert.deepEqual(plan.find((p) => p.id === '2')!.points, ['The two gases'], 'the notes do not show the answers');
   assert.ok(!plan.some((p) => p.points.some((x) => /10 minutes/.test(x))));
+  assert.ok(!plan.some((p) => /1HR|10 minutes/i.test(p.title)));
   assert.deepEqual(['Volcanoes', 'DNA', 'Kandy'].map(whatTitle), ['What are volcanoes?', 'What is DNA?', 'What is Kandy?']);
 });
 test('the voice says signs and units as words', () => {

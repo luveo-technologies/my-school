@@ -7,7 +7,7 @@ import { questionsFrom } from '@/lib/papers/answer';
 import { isMaths } from '@/lib/quests/subjects';
 
 const input = z.object({
-  subject: z.string().max(80), subjectKind: z.string().max(30), standard: z.enum(['term', 'ol', 'al', 'other']), grade: z.number().int().min(1).max(13), exam: z.string().max(120).optional(), language: z.enum(['en', 'si', 'ta']),
+  subject: z.string().max(80), subjectKind: z.string().max(30), standard: z.enum(['term', 'ol', 'al', 'other']), grade: z.number().int().min(1).max(13), exam: z.string().max(120).optional(), term: z.string().max(80).optional(), year: z.number().int().min(1000).max(9999).optional(), language: z.enum(['en', 'si', 'ta']),
   part: z.string().max(20), kind: z.enum(['mcq', 'short', 'structured', 'essay']), count: z.number().int().min(1).max(12), marks: z.number().min(1).max(150), options: z.union([z.literal(4), z.literal(5)]),
   units: z.array(z.object({ title: z.string().max(200), text: z.string().max(6000).default(''), weak: z.boolean().optional(), wrong: z.array(z.string().max(300)).max(6).optional() })).min(1).max(12),
   share: z.number().min(0).max(1).optional(), used: z.array(z.string().max(200)).max(60).default([]), ai: overrideSchema, model: z.string().optional(),

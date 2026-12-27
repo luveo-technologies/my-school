@@ -24,7 +24,7 @@ export function Preview() {
   const id = useSearchParams().get('run') ?? '';
   const mounted = useMounted();
   const router = useRouter();
-  const { run, title, topic, engine, warning, planning, talking, search, plan, patch, setOutline, begin, open } = useRun();
+  const { run, title, topic, engine, warning, planning, talking, plan, patch, setOutline, begin, open } = useRun();
   const [missing, setMissing] = useState(false);
   const [starting, setStarting] = useState(false);
   const asked = useRef('');
@@ -37,11 +37,11 @@ export function Preview() {
   useEffect(() => {
     if (!step || asked.current === `${id}-${step}`) return;
     asked.current = `${id}-${step}`;
-    if (step === 'search') void search();
-    if (step === 'roles') void patch({ step: 'outline' });
-    // A reload in the middle of planning starts the plan again.
-    if (step === 'outline' && !run?.outline.length && !planning) void plan();
-  }, [step, id, search, plan, patch, run?.outline.length, planning]);
+    // A new or older run enters the outline directly. It never starts a web
+    // search merely because a saved run says that a search was in progress.
+    if (step === 'roles' || step === 'search') void patch({ step: 'outline' });
+    if (!planning && step === 'outline' && !run?.outline.length) void plan();
+  }, [step, id, plan, patch, run?.outline.length, planning]);
   // An approved plan belongs to a lesson, so its page is the one where the lesson is made.
   useEffect(() => { if (run?.id === id && run.courseId) router.replace(`/making/${run.courseId}`); }, [run?.id, run?.courseId, id, router]);
 
@@ -49,7 +49,7 @@ export function Preview() {
   if (!step || !run || run.courseId) return <div className="grid min-h-[60vh] place-items-center"><Spinner className="size-6" /></div>;
 
   const ready = step === 'outline' && !planning && run.outline.length > 0;
-  const steps: [string, string][] = [...(run.sources.length || step === 'search' ? [['search', t('Search the web')] as [string, string]] : []), ['plan', t('Plan the pages')], ['approve', t('You approve')], ['make', t('Make the lesson')]];
+  const steps: [string, string][] = [['plan', t('Plan the pages')], ['approve', t('You approve')], ['make', t('Make the lesson')]];
   const at = steps.findIndex(([k]) => k === (step === 'search' ? 'search' : ready ? 'approve' : 'plan'));
   const minutes = Math.round(run.outline.reduce((n, i) => n + (i.type === 'slide' ? 1.5 : i.type === 'quiz' ? 3 : i.type === 'pbl' ? 0 : 2), 0));
   const count = Object.entries(run.outline.reduce<Record<string, number>>((n, i) => { const k = kindOf(i); return { ...n, [k]: (n[k] ?? 0) + 1 }; }, {}));
@@ -68,7 +68,7 @@ export function Preview() {
         </ol>
         <div className="space-y-1.5">
           <h1 className="bidi max-w-3xl text-3xl font-extrabold tracking-tight sm:text-4xl">{title || run.prompt.slice(0, 80)}</h1>
-          <p className="text-muted-foreground">{ready ? t('This is only the plan. Read it, change it, and approve it when it is right.') : step === 'search' ? t('Reading what websites say about it.') : t('The pages of your lesson are being planned.')}</p>
+          <p className="text-muted-foreground">{ready ? t('This is only the plan. Read it, change it, and approve it when it is right.') : step === 'search' ? t('Reading what websites say about it.') : step === 'outline' && !planning && !run.outline.length ? t('No pages could be made from the available notes.') : t('The pages of your lesson are being planned.')}</p>
         </div>
       </header>
       {warning && <Alert><AlertTitle>{t('Good to know')}</AlertTitle><AlertDescription>{t(warning)}</AlertDescription></Alert>}
@@ -77,13 +77,14 @@ export function Preview() {
         <section className="min-w-0 space-y-3" aria-label={t('Plan')}>
           {run.outline.length > 0 && <OutlineEditor items={run.outline} onChange={setOutline} />}
           {(planning || step === 'search') && <div className="space-y-2" role="status"><span className="sr-only">{t('Adding pages')}</span>{Array.from({ length: run.outline.length ? 1 : 4 }, (_, i) => <Skeleton key={i} className="h-16 rounded-2xl" />)}</div>}
+          {step === 'outline' && !planning && !run.outline.length && <Empty className="rounded-3xl border bg-card"><EmptyHeader><EmptyTitle>{t('No pages yet')}</EmptyTitle></EmptyHeader><EmptyContent className="space-y-4"><p className="text-sm text-muted-foreground">{t(warning || 'Add notes, ask the AI to use web search, or try the plan again.')}</p><Button variant="outline" onClick={() => void plan()}><RotateCcwIcon /> {t('Try again')}</Button></EmptyContent></Empty>}
         </section>
         <aside className="space-y-4 lg:sticky lg:top-18">
           <section className="space-y-4 rounded-3xl border bg-card p-5 max-lg:hidden">
             <div className="flex items-baseline justify-between gap-3"><p className="text-3xl font-extrabold tabular-nums">{run.outline.length}<span className="ms-1.5 text-base font-semibold text-muted-foreground">{t('pages')}</span></p>{ready && <p className="flex items-center gap-1.5 text-sm text-muted-foreground"><ClockIcon className="size-4" /> {t('about {n} min', { n: Math.max(3, minutes) })}</p>}</div>
             <ul className="flex flex-wrap gap-1.5">{count.map(([k, n]) => <li key={k} className="rounded-full bg-muted px-2.5 py-1 text-xs font-medium">{n} × {t(PAGE_KINDS[k].name)}</li>)}</ul>
             {button}
-            <p className="text-sm text-muted-foreground">{t('No page is made before you approve.')} {engine === 'model' ? t('Planned by the AI model you chose.') : topic === 'other' ? t('Planned on this device from your notes, Wikipedia or websites.') : t('Planned from the lessons written into this app.')}</p>
+            <p className="text-sm text-muted-foreground">{t('No page is made before you approve.')} {engine === 'model' ? t('Planned by the AI model you chose.') : topic === 'other' ? t('Planned on this device from your notes or explicitly supplied websites.') : t('Planned from the lessons written into this app.')}</p>
           </section>
           {step === 'outline' && !planning && <PlanChat />}
           <section className="space-y-3 rounded-3xl border bg-card p-4">

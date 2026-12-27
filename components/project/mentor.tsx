@@ -4,6 +4,7 @@ import { SendIcon } from 'lucide-react';
 import { toast } from 'sonner';
 import type { ChatMessage, Project } from '@/types';
 import { MicButton } from '@/components/app/mic-button';
+import { Websites } from '@/components/app/websites';
 import { Rich } from '@/components/maths/math-text';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -26,6 +27,7 @@ export function Mentor({ project, logs, onChat }: { project: Project; logs: Entr
   const t = useT();
   const [text, setText] = useState('');
   const [busy, setBusy] = useState(false);
+  const [searching, setSearching] = useState(false);
   const stop = useRef<AbortController | null>(null);
   const end = useRef<HTMLDivElement>(null);
   useEffect(() => { end.current?.scrollIntoView({ block: 'nearest' }); }, [project.chat]);
@@ -48,18 +50,25 @@ export function Mentor({ project, logs, onChat }: { project: Project; logs: Entr
         mode: 'mentor', text: question.trim(), topic: template.topic, title: `${project.title}. ${project.brief}`, turn, points: waiting ? template.hints[waiting.id] ?? [] : [],
         history: project.chat.map((m) => ({ role: m.role === 'student' ? 'student' : 'teacher', text: m.text })),
         material: template.quest ? levelsText(project) : `${project.files.map((f) => `# ${f.name}\n${f.content}`).join('\n\n').slice(0, 24_000)}\n\nCheck that fails: ${waiting?.label ?? 'none'}${error ? `\n${ERROR_MARK} ${error.text}${error.line ? ` (script.js, line ${error.line})` : ''}` : ''}`,
-      }, { turn: () => {}, text: add, si: (si) => add(`\n${si}`) }, stop.current.signal);
+      }, {
+        turn: () => {}, text: add, si: (si) => add(`\n${si}`),
+        searching: setSearching,
+        warning: (warning) => toast(warning),
+        sources: (sources) => onChat((c) => c.map((m) => m.id === id ? { ...m, sources } : m)),
+      }, stop.current.signal);
     } catch (e) {
       if (!stop.current.signal.aborted) { toast.error(e instanceof Error ? t(e.message) : t('There was no answer.')); onChat((c) => c.filter((m) => m.id !== id)); }
     }
     setBusy(false);
+    setSearching(false);
   };
   const send = (e: FormEvent) => { e.preventDefault(); void ask(text); };
   return (
     <div className="flex h-full min-h-0 flex-col">
       <div className="flex-1 space-y-4 overflow-y-auto scroll-thin p-4" aria-live="polite">
         {!project.chat.length && <p className="text-sm text-muted-foreground">{planOf(project).quest ? t('Your teacher sees which level you are on. Ask anything about it.') : t('The mentor sees your code, the last error and the check you are on. You get a hint first, not the answer.')}</p>}
-        {project.chat.map((m) => m.role === 'student' ? <p key={m.id} className="ms-auto w-fit max-w-[88%] rounded-2xl rounded-ee-sm bg-project-soft px-3.5 py-2 text-[15px]">{m.text}</p> : <div key={m.id} className="border-s-2 border-project ps-3 text-[15px] leading-relaxed whitespace-pre-line">{m.text ? <Rich text={m.text} plain /> : <Spinner />}</div>)}
+        {project.chat.map((m) => m.role === 'student' ? <p key={m.id} className="ms-auto w-fit max-w-[88%] rounded-2xl rounded-ee-sm bg-project-soft px-3.5 py-2 text-[15px]">{m.text}</p> : <div key={m.id} className="border-s-2 border-project ps-3 text-[15px] leading-relaxed whitespace-pre-line">{m.text ? <><Rich text={m.text} plain /><Websites list={m.sources} name="From these websites" /></> : <Spinner />}</div>)}
+        {searching && <p className="flex items-center gap-2 text-sm text-muted-foreground"><Spinner className="size-4" /> {t('Searching the web')}</p>}
         <div ref={end} />
       </div>
       <div className="space-y-2 border-t p-3">

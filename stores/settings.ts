@@ -28,8 +28,6 @@ export interface Settings {
   volume: number;
   rate: number;
   autoNext: boolean;
-  /** Search the web before a lesson is planned. */
-  searchWeb: boolean;
   workedFirst: boolean;
   examMode: boolean;
   services: Record<Service, ServiceConfig>;
@@ -49,7 +47,6 @@ export const DEFAULTS: Settings = {
   volume: 1,
   rate: 1,
   autoNext: true,
-  searchWeb: false,
   workedFirst: true,
   examMode: false,
   services: { text: blank, tts: blank, stt: blank, image: blank, search: blank, docs: blank },

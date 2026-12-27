@@ -1,7 +1,7 @@
 'use client';
 /** The student's subjects, their school books, and the levels of each day. */
 import { create } from 'zustand';
-import type { Book, DailyLevel, Day, QuestLevel, QuestTask, QuizQuestion, ReviewItem, Standard, Subject } from '@/types';
+import type { Book, DailyLevel, Day, QuestLevel, QuestTask, QuizQuestion, ReviewItem, Standard, Subject, TextbookLanguage } from '@/types';
 import { aiLevel, mayAsk } from '@/lib/api';
 import { readBook } from '@/lib/books/read';
 import { say } from '@/lib/i18n';
@@ -9,6 +9,7 @@ import { builtInLevel, weakLevel, windowOf } from '@/lib/quests/daily';
 import { after, dateKey, unitsOf } from '@/lib/quests/days';
 import { levelText, placeOf, starters, textOf } from '@/lib/quests/source';
 import { kindOf } from '@/lib/quests/subjects';
+import { importBook } from '@/lib/quests/textbooks';
 import { log } from '@/lib/research';
 import { db, newId, reviewId } from '@/lib/storage/db';
 import { useLearning } from './learning';
@@ -30,6 +31,8 @@ interface Store {
   change: (id: string, change: Partial<Subject>) => Promise<void>;
   removeSubject: (id: string) => Promise<() => Promise<void>>;
   addBook: (subjectId: string, file: File, onPage: (n: number, of: number) => void) => Promise<Book>;
+  /** Add a textbook obtained through the official grade/language/subject catalog. */
+  importOfficialBook: (subjectId: string, bookId: string, language: TextbookLanguage) => Promise<Book>;
   removeBook: (id: string) => Promise<void>;
   /** One more level in this subject today. */
   more: (subjectId: string) => Promise<string>;
@@ -126,6 +129,19 @@ export const useDaily = create<Store>()((set, get) => {
       log({ tool: 'daily', action: 'book', note: `${book.chapters.length} chapters` });
       return book;
     },
+    importOfficialBook: async (subjectId, bookId, language) => {
+      const subject = get().subjects.find((s) => s.id === subjectId);
+      if (!subject) throw new Error('This subject is gone.');
+      const book = await importBook(subject, bookId, language);
+      if (get().books.some((b) => b.subjectId === subjectId && b.source?.url === book.source?.url)) throw new Error('This textbook is already in your books.');
+      const first = !get().books.some((b) => b.subjectId === subjectId);
+      await db.books.put(book);
+      set((s) => ({ books: [...s.books, book] }));
+      if (first) await get().change(subjectId, { at: 0, step: 0 });
+      await get().plan();
+      log({ tool: 'daily', action: 'book', note: `${book.chapters.length} chapters` });
+      return book;
+    },
     removeBook: async (id) => {
       const book = get().books.find((b) => b.id === id);
       if (!book) return;
@@ -153,7 +169,7 @@ export const useDaily = create<Store>()((set, get) => {
       }
       const subject = get().subjects.find((s) => s.id === level.subjectId)!;
       const unit = units(subject).find((u) => u.title === level.about) ?? { title: level.about };
-      const { text, ready } = await textOf(unit, subject.kind);
+      const { text, ready } = await textOf(unit);
       if (mayAsk()) {
         const script = unit.book ? get().books.find((b) => b.id === unit.book)?.script : undefined;
         const made = await aiLevel({ subject: subject.name, title: unit.title, text: windowOf(text, level.step), level: levelText(subject), step: level.step, language: LANGUAGE[script ?? ''] ?? '' }, signal);

@@ -8,6 +8,7 @@ import { isGame } from '@/lib/content/kinds';
 import { useT } from '@/lib/i18n';
 import { toneOf, toneVar } from '@/lib/tone';
 import { SlideCanvas } from './slide-view';
+import { displayScenes } from '@/lib/content/reveal';
 
 /** Real small copy of a slide; other kinds show what they are. */
 export const Thumb = memo(function Thumb({ scene, className, cover }: { scene?: Scene; className?: string; cover?: boolean }) {
@@ -25,9 +26,10 @@ export function PageList({ scenes, index, onPick, className }: { scenes: Scene[]
   const t = useT();
   const now = useRef<HTMLButtonElement>(null);
   useEffect(() => { now.current?.scrollIntoView({ block: 'nearest' }); }, [index]);
+  const shown = displayScenes(scenes);
   return (
     <ol className={cn('space-y-3 overflow-y-auto scroll-thin p-3', className)} aria-label={t('Pages')}>
-      {scenes.map((s, i) => (
+      {shown.map((s, i) => (
         <li key={s.id}>
           <button ref={i === index ? now : undefined} type="button" onClick={() => onPick(i)} aria-current={i === index ? 'page' : undefined} className="group block w-full rounded-lg text-start outline-none focus-visible:ring-2 focus-visible:ring-ring">
             <span className="block overflow-hidden rounded-lg border transition-colors group-hover:border-brand/50 group-aria-[current=page]:border-brand group-aria-[current=page]:ring-2 group-aria-[current=page]:ring-brand"><Thumb scene={s} cover={!i} /></span>

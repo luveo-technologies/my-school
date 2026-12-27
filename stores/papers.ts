@@ -1,10 +1,11 @@
 'use client';
 /** Model papers: making them, sitting them, and marking them. */
 import { create } from 'zustand';
-import type { AnswerPart, Paper, PaperMark, PaperPart, PaperQuestion, PaperSitting, PaperWish } from '@/types';
+import type { AnswerPart, ExistingPaper, Paper, PaperMark, PaperPart, PaperQuestion, PaperSitting, PaperWish } from '@/types';
 import { aiMark, aiQuestions, mayAsk } from '@/lib/api';
 import { asQuiz, fillPart, keyOf, settle, weakShare, type Unit } from '@/lib/papers/build';
 import { blueprint, marksOf, resultOf, tried } from '@/lib/papers/format';
+import { MAX_EXISTING_PAPERS } from '@/lib/papers/existing';
 import { checkAnswer } from '@/lib/math-verify';
 import { seeded, shuffled } from '@/lib/math/generators';
 import { levelText, placeOf, unitsFor } from '@/lib/quests/source';
@@ -22,7 +23,7 @@ interface Store {
   making: Record<string, { done: number; of: number }>;
   marking: Record<string, boolean>;
   load: (again?: boolean) => Promise<void>;
-  create: (wish: PaperWish, title: string, count: number) => Promise<string[]>;
+  create: (wish: PaperWish, title: string, count: number, existingPapers?: ExistingPaper[]) => Promise<string[]>;
   retry: (id: string) => Promise<void>;
   remove: (id: string) => Promise<() => Promise<void>>;
   start: (id: string, clock: boolean) => void;
@@ -142,7 +143,7 @@ export const usePapers = create<Store>()((set, get) => {
           const mine = weak.length && rest.length ? [...from(weak, Math.max(1, Math.round(most * share))), ...from(rest, Math.max(1, most - Math.round(most * share)))] : from(order, most);
           const room = Math.min(6000, Math.floor(15_000 / mine.length));
           const ask = {
-            subject: wish.subject, subjectKind: wish.kind, standard: wish.standard, grade: wish.grade, exam: wish.exam, language: wish.language, part: part.id, kind: part.kind, count, marks: part.marks, options: part.options,
+            subject: wish.subject, subjectKind: wish.kind, standard: wish.standard, grade: wish.grade, exam: wish.exam, ...(wish.term ? { term: wish.term } : {}), ...(wish.year !== undefined ? { year: wish.year } : {}), language: wish.language, part: part.id, kind: part.kind, count, marks: part.marks, options: part.options,
             units: mine.map((u) => { const spare = Math.max(0, u.text.length - room); const at = spare ? Math.floor((spare * ((step * 37 + i * 61) % 100)) / 100) : 0; return { title: u.title.slice(0, 200), text: u.text.slice(at, at + room), ...(u.weak ? { weak: true, wrong: (u.ready ?? []).slice(0, 5).map((q) => q.prompt.slice(0, 280)) } : {}) }; }),
             ...(share && share < 1 ? { share } : {}),
             used: [...new Set([...plan.parts[k].questions.map(keyOf), ...used])].slice(-40).map((t) => t.slice(0, 150)),
@@ -210,11 +211,11 @@ export const usePapers = create<Store>()((set, get) => {
       });
       return loading;
     },
-    create: async (wish, title, count) => {
+    create: async (wish, title, count, existingPapers = []) => {
       await Promise.all([get().load(), useDaily.getState().load()]);
       const now = Date.now();
       const before = get().papers.filter((p) => p.title === title).reduce((n, p) => Math.max(n, p.n), 0);
-      const rows = Array.from({ length: count }, (_, i): Paper => ({ id: newId('x'), wish, n: before + i + 1, title, parts: [], minutes: [0, 0], status: 'making', engine: 'built-in', past: [], createdAt: now - i, updatedAt: now }));
+      const rows = Array.from({ length: count }, (_, i): Paper => ({ id: newId('x'), wish, n: before + i + 1, title, parts: [], minutes: [0, 0], status: 'making', engine: 'built-in', ...(existingPapers.length ? { existingPapers: existingPapers.slice(0, MAX_EXISTING_PAPERS) } : {}), past: [], createdAt: now - i, updatedAt: now }));
       set((s) => ({ papers: [...rows, ...s.papers], making: { ...s.making, ...Object.fromEntries(rows.map((r) => [r.id, { done: 0, of: 1 }])) } }));
       await db.papers.bulkPut(rows);
       // One after the other, so that the second paper knows the questions of the first.

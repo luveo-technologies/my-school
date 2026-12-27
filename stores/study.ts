@@ -3,7 +3,7 @@
 import { toast } from 'sonner';
 import { create } from 'zustand';
 import type { Course, Material, Scene, StudyMessage, StudyThread, TopicId } from '@/types';
-import { chat, makePage, mistakeDoctor, textAbout, webSearch } from '@/lib/api';
+import { chat, makePage, mistakeDoctor } from '@/lib/api';
 import { searchWords } from '@/lib/ai/wiki';
 import { TOPIC_NAMES } from '@/lib/config';
 import { makeCourse, quizPage, recapPage } from '@/lib/content/build';
@@ -33,9 +33,6 @@ interface Store {
   /** The lessons and files the open chat is about. */
   about: Ref[];
   busy: boolean;
-  /** Look for each question on the web first. */
-  web: boolean;
-  setWeb: (web: boolean) => void;
   /** The search is running, and the answer comes after it. */
   searching: boolean;
   load: (again?: boolean) => Promise<void>;
@@ -91,10 +88,11 @@ export const useStudy = create<Store>()((set, get) => {
     if (words) {
       const topic = guessTopic(words);
       if (topic !== 'other') return maths(topic, say(TOPIC_NAMES[topic].en));
-      const found = await textAbout(words.slice(0, 300)).catch(() => '');
       const name = cleanTitle(words);
-      const questions = found ? makeQuestions(found, name, seed, 8) : [];
-      return questions.length < 3 ? tell(say('I could not make a quiz about that. Try a shorter topic, like “volcano”.')) : ready(name, 'other', [page(questions)]);
+      // A typed topic is not permission to browse. Use the selected notes, or
+      // let the AI request a bounded search when the student asks for help.
+      const questions = makeQuestions(text.slice(0, 20_000), name, seed, 8);
+      return questions.length < 3 ? tell(say('I need notes about that topic. Choose a lesson or file, or ask the AI to use its web-search tool.')) : ready(name, 'other', [page(questions)]);
     }
     if (courses.length || files.length) {
       const name = courses[0]?.title ?? files[0].name.replace(/\.\w{2,5}$/, '');
@@ -134,7 +132,7 @@ export const useStudy = create<Store>()((set, get) => {
     const before = earlier.filter((m) => m.role === 'student').at(-1)?.text ?? lesson;
     return before && /\b(it|its|they|them|their|he|him|his|she|her|this|that|these|those|there|more)\b/i.test(text) ? `${searchWords(before)} ${text}` : text;
   };
-  const answer = async (threadId: string, text: string, earlier: StudyMessage[], web: boolean) => {
+  const answer = async (threadId: string, text: string, earlier: StudyMessage[]) => {
     const { courses, text: material } = sources();
     const said = guessTopic(text);
     const id = add(threadId, {});
@@ -143,18 +141,16 @@ export const useStudy = create<Store>()((set, get) => {
     const now = () => get().threads.find((x) => x.id === threadId)?.messages.find((m) => m.id === id)?.text;
     const more = (piece: string) => edit(threadId, id, (m) => ({ ...m, text: m.text + piece }));
     try {
-      set({ searching: web });
       const asked = lookFor(text, earlier, courses[0]?.title ?? '').slice(0, 300);
-      const found = web ? await webSearch(asked, signal).catch(() => null) : null;
-      set({ searching: false });
-      signal.throwIfAborted();
-      if (web && !found?.notes) toast(say('No website was found. This answer is without the web.'));
-      if (found?.warning) toast(say(found.warning));
       await chat({
-        mode: 'study', web: found?.notes, asked, text, topic: said !== 'other' ? said : courses[0]?.topic ?? 'other', title: courses[0]?.title ?? '', points: courses[0]?.scenes.flatMap((s) => s.points).slice(0, 12) ?? [], turn: earlier.filter((m) => m.role === 'teacher').length,
+        mode: 'study', asked, text, topic: said !== 'other' ? said : courses[0]?.topic ?? 'other', title: courses[0]?.title ?? '', points: courses[0]?.scenes.flatMap((s) => s.points).slice(0, 12) ?? [], turn: earlier.filter((m) => m.role === 'teacher').length,
         history: earlier.map((m) => ({ role: m.role, text: m.text })).filter((m) => m.text), material,
-      }, { turn: () => { if (now()) more('\n'); }, text: more, si: useSettings.getState().locale === 'mixed' ? (si) => more(`\n${si}`) : undefined }, signal);
-      if (found?.notes) edit(threadId, id, (m) => ({ ...m, sources: found.sources.slice(0, 6) }));
+      }, {
+        turn: () => { if (now()) more('\n'); }, text: more, si: useSettings.getState().locale === 'mixed' ? (si) => more(`\n${si}`) : undefined,
+        searching: (searching) => set({ searching }),
+        warning: (warning) => toast(say(warning)),
+        sources: (foundSources) => edit(threadId, id, (m) => ({ ...m, sources: foundSources })),
+      }, signal);
     } catch (e) {
       if (!signal.aborted) more(say(e instanceof Error ? e.message : 'That did not work. Try again.'));
     }
@@ -163,8 +159,7 @@ export const useStudy = create<Store>()((set, get) => {
   };
 
   return {
-    ready: false, threads: [], currentId: null, files: [], about: [], busy: false, web: false, searching: false,
-    setWeb: (web) => set({ web }),
+    ready: false, threads: [], currentId: null, files: [], about: [], busy: false, searching: false,
     load: async (again) => {
       if (again ? !get().ready || get().busy : get().ready) return;
       const [threads, files] = await Promise.all([db.threads.orderBy('updatedAt').reverse().toArray(), db.materials.orderBy('createdAt').reverse().toArray()]);
@@ -218,7 +213,7 @@ export const useStudy = create<Store>()((set, get) => {
         if (job === 'plan') plan(threadId);
         else if (job === 'quiz' || asked) await quiz(threadId, asked && !/^(this|it|that|these|my (lesson|notes|file))$/i.test(asked[1]) ? asked[1] : '');
         else if (isWorking(text)) await mistake(threadId, text);
-        else await answer(threadId, job ? `${JOBS[job]}${job === 'idea' ? ' in simple words' : ''}` : text, earlier, get().web && !job);
+        else await answer(threadId, job ? `${JOBS[job]}${job === 'idea' ? ' in simple words' : ''}` : text, earlier);
       } catch (e) {
         add(threadId, { text: say(e instanceof Error ? e.message : 'That did not work. Try again.') });
       }

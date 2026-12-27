@@ -1,7 +1,7 @@
 'use client';
 import Link from 'next/link';
 import { useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from 'react';
-import { ArrowRightIcon, BookOpenIcon, CheckIcon, FileTextIcon, GlobeIcon, HistoryIcon, ImageIcon, PaperclipIcon, PlusIcon, SendIcon, SquareIcon, SquarePenIcon, Trash2Icon, XIcon } from 'lucide-react';
+import { ArrowRightIcon, BookOpenIcon, CheckIcon, FileTextIcon, HistoryIcon, ImageIcon, PaperclipIcon, PlusIcon, SendIcon, SquareIcon, SquarePenIcon, Trash2Icon, XIcon } from 'lucide-react';
 import { toast } from 'sonner';
 import { cn } from 'cn';
 import type { Material, StudyMessage } from '@/types';
@@ -76,7 +76,7 @@ function Message({ m }: { m: StudyMessage }) {
 
 export function StudyChat() {
   const t = useT();
-  const { ready, load, threads, currentId, files, about, busy, web, setWeb, setAbout, newThread, send, stop } = useStudy();
+  const { ready, load, threads, currentId, files, about, busy, setAbout, newThread, send, stop } = useStudy();
   const courses = useLibrary((s) => s.courses);
   const libraryReady = useLibrary((s) => s.ready);
   const mistakes = useLearning((s) => groupReview(s.review).length > 0);
@@ -170,7 +170,6 @@ export function StudyChat() {
           )}
           <div className="flex items-end gap-1 p-2 ps-4">
             <textarea ref={area} value={text} rows={1} maxLength={4000} onChange={(e) => setText(e.target.value)} onKeyDown={onKey} aria-label={t('Your question')} className="field-sizing-content max-h-48 min-h-9 flex-1 resize-none bg-transparent py-1.5 text-base outline-none" />
-            <Button type="button" size="sm" variant="ghost" aria-pressed={web} onClick={() => setWeb(!web)} title={t('Search the web first')} className="h-9 rounded-full text-muted-foreground aria-pressed:bg-brand-soft aria-pressed:text-brand"><GlobeIcon /> <span className="max-sm:sr-only">{t('Web search')}</span></Button>
             <MicButton onText={(v) => setText((s) => (s ? `${s} ${v}` : v))} />
             {busy ? <Button type="button" size="icon" variant="outline" onClick={stop} aria-label={t('Stop')}><SquareIcon /></Button> : <Button type="submit" size="icon" disabled={!text.trim()} aria-label={t('Send')}><SendIcon className="rtl:rotate-180" /></Button>}
           </div>

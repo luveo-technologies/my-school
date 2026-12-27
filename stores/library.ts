@@ -35,13 +35,16 @@ export const useLibrary = create<Store>()((set, get) => ({
     })()),
   save: async (course) => {
     const old = get().courses.find((c) => c.id === course.id);
-    const row = { ...course, cover: course.cover ?? (old ? old.cover : nextCover(get().courses)), updatedAt: Date.now() };
+    const found = course.scenes.flatMap((scene) => scene.content?.type === 'slide' ? scene.content.elements.flatMap((e) => e.type === 'image' && e.source ? [e.source] : []) : []);
+    const sources = [...new Map([...(course.sources ?? []), ...found].map((source) => [source.url, source])).values()];
+    const row = { ...course, ...(sources.length ? { sources } : {}), cover: course.cover ?? (old ? old.cover : nextCover(get().courses)), updatedAt: Date.now() };
     set((s) => ({ courses: s.courses.some((c) => c.id === row.id) ? s.courses.map((c) => (c.id === row.id ? row : c)) : [row, ...s.courses] }));
     await db.courses.put(row);
   },
   patchScene: async (courseId, scene) => {
     const course = get().courses.find((c) => c.id === courseId);
-    if (course) await get().save({ ...course, scenes: course.scenes.map((s) => (s.id === scene.id ? scene : s)) });
+    if (!course) return;
+    await get().save({ ...course, scenes: course.scenes.map((s) => (s.id === scene.id ? scene : s)) });
   },
   remove: async (id) => {
     set((s) => ({ courses: s.courses.filter((c) => c.id !== id) }));

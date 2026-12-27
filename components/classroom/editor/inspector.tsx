@@ -79,6 +79,7 @@ export function Inspector({ content, element: e, onContent, onChange, onOrder, o
       {e.type === 'shape' && <Pick label={t('Shape')} value={e.shape} names={SHAPE_NAMES} onChange={(shape) => set({ shape })} />}
       {e.type === 'shape' && <Label className="font-normal"><Switch checked={e.filled} onCheckedChange={(filled) => set({ filled })} /> {t('Filled')}</Label>}
       {e.type === 'image' && <Row label={t('Describe the picture')}>{(id) => <Textarea id={id} rows={2} value={e.alt} onChange={(x) => set({ alt: x.target.value })} />}</Row>}
+      {e.type === 'image' && e.source && <div className="rounded-lg bg-muted p-3"><p className="font-medium">{t('Picture source')}</p><a href={e.source.url} target="_blank" rel="noreferrer" className="mt-1 block break-all text-brand underline underline-offset-4">{e.source.title}</a></div>}
       {(e.type === 'video' || e.type === 'audio') && <><Row label={t('Title')}>{(id) => <Input id={id} value={e.title} onChange={(x) => set({ title: x.target.value })} />}</Row><Row label={t('Link to the file (https)')}>{(id) => <Input id={id} dir="ltr" value={e.src} onChange={(x) => set({ src: x.target.value })} />}</Row></>}
       {e.type === 'table' && <Row label={t('One row per line, cells split by |')}>{(id) => <Textarea id={id} rows={6} defaultValue={e.rows.map((r) => r.join(' | ')).join('\n')} onChange={(x) => set({ rows: x.target.value.split('\n').filter((l) => l.trim()).map((l) => l.split('|').map((c) => c.trim())) })} />}</Row>}
       {e.type === 'chart' && <>

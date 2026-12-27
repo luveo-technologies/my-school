@@ -34,7 +34,7 @@ const PACES: { id: Pace; name: string; note: string }[] = [
 export function PromptBox({ value, onChange }: { value: string; onChange: (v: string) => void }) {
   const t = useT();
   const router = useRouter();
-  const { nickname, pace, roles, jobs, services, searchWeb, set, setRole } = useSettings();
+  const { nickname, pace, roles, jobs, services, set, setRole } = useSettings();
   const server = useServer((s) => s.status);
   const hasAi = useHasAi();
   const [files, setFiles] = useState<Material[]>([]);
@@ -45,7 +45,8 @@ export function PromptBox({ value, onChange }: { value: string; onChange: (v: st
   const [over, setOver] = useState(false);
   const picker = useRef<HTMLInputElement>(null);
   const box = useRef<HTMLTextAreaElement>(null);
-  const model = jobs.lessons || services.text.model || server?.text?.model || DEFAULT_MODEL;
+  const siteInferway = services.text.provider === 'server' && server?.text?.provider === 'inferway';
+  const model = siteInferway ? server?.text?.model ?? '' : jobs.lessons || services.text.model || server?.text?.model || DEFAULT_MODEL;
 
   const add = async (list: FileList | null) => {
     const all = Array.from(list ?? []).slice(0, 8);
@@ -64,7 +65,7 @@ export function PromptBox({ value, onChange }: { value: string; onChange: (v: st
     const prompt = value.trim() || (files.length ? `Teach me what is in ${files.map((f) => f.name).join(', ')}` : '');
     if (!prompt) return box.current?.focus();
     setBusy(true);
-    const id = await newRun({ prompt, interactive, materialIds: files.map((f) => f.id), search: searchWeb });
+    const id = await newRun({ prompt, interactive, materialIds: files.map((f) => f.id) });
     router.push(`/generation-preview?run=${id}`);
   };
   return (
@@ -98,13 +99,12 @@ export function PromptBox({ value, onChange }: { value: string; onChange: (v: st
         <Popover>
           <PopoverTrigger asChild><Button variant="ghost" size="sm" aria-label={t('AI model')}><CpuIcon /> <span className="max-w-40 truncate max-md:sr-only">{hasAi ? model : t('Built-in')}</span></Button></PopoverTrigger>
           <PopoverContent align="start" className="w-80 space-y-3 text-sm">
-            <p>{hasAi ? t('Lessons are written by this AI model.') : t('No AI key is set. Maths lessons are built in. Other subjects are made from your notes or from Wikipedia.')}</p>
-            {hasAi && <Input value={jobs.lessons} dir="ltr" onChange={(e) => set({ jobs: { ...jobs, lessons: e.target.value.trim() } })} aria-label={t('Model for lessons')} className="font-mono text-sm" />}
+            <p>{hasAi ? t('Lessons are written by this AI model.') : t('No AI key is set. Maths lessons are built in. Other subjects are made from your notes; ask the AI to use web search when needed.')}</p>
+            {hasAi && siteInferway ? <p className="rounded-lg bg-muted p-3 font-mono text-xs break-all" dir="ltr">{model}<br /><span className="font-sans text-muted-foreground">{t('Fixed for this site’s Inferway AI.')}</span></p> : hasAi && <Input value={jobs.lessons} dir="ltr" onChange={(e) => set({ jobs: { ...jobs, lessons: e.target.value.trim() } })} aria-label={t('Model for lessons')} className="font-mono text-sm" />}
             <Button variant="outline" size="sm" asChild><Link href="/settings">{t('Model settings')}</Link></Button>
           </PopoverContent>
         </Popover>
         <Label className="h-8 gap-2 px-2 font-medium max-md:h-11"><Switch checked={interactive} onCheckedChange={setInteractive} /> {t('Interactive')}</Label>
-        <Label title={t('Search the web first')} className="h-8 gap-2 px-2 font-medium max-md:h-11"><Switch checked={searchWeb} onCheckedChange={(on) => set({ searchWeb: on })} /> {t('Web search')}</Label>
         <div className="ms-auto flex items-center gap-1.5">
           <MicButton onText={(v) => onChange(value ? `${value} ${v}` : v)} size="icon" />
           <Button size="lg" className="rounded-full bg-sun px-5 font-semibold text-tile-ink hover:bg-sun/85 has-[>svg]:px-5 disabled:bg-muted disabled:text-muted-foreground disabled:opacity-100 dark:hover:bg-sun/85" onClick={() => void start()} disabled={busy || reading > 0 || (!value.trim() && !files.length)}>{busy ? <Spinner /> : null}{t('Enter Classroom')} <ArrowRightIcon className="rtl:rotate-180" /></Button>

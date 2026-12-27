@@ -4,6 +4,7 @@ import { lineStream, message, readBody, wait } from '@/lib/ai/guard';
 import { peek } from '@/lib/ai/json';
 import { modelScene } from '@/lib/ai/page';
 import { overrideSchema, textModel } from '@/lib/ai/providers';
+import { noteInferwayFailure, noteInferwaySuccess } from '@/lib/ai/inferway-health';
 import { localeSchema, paceSchema, topicSchema } from '@/lib/ai/schemas';
 import { builtInScene } from '@/lib/tutor/outline';
 
@@ -33,8 +34,10 @@ export async function POST(request: Request) {
           const text = peek(all);
           if (text && text !== said) send({ type: 'peek', text: (said = text), size: all.length });
         });
+        if (config.provider === 'inferway') noteInferwaySuccess();
         return send({ type: 'page', scene, engine: 'model' });
       } catch (error) {
+        if (config.provider === 'inferway') noteInferwayFailure(error);
         warning = message(error);
       }
     } else await wait(250);

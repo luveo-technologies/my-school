@@ -1,6 +1,6 @@
 'use client';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { MessagesSquareIcon, PenToolIcon, PlayIcon, SendIcon, SparklesIcon, VideoIcon } from 'lucide-react';
+import { MessagesSquareIcon, PauseIcon, PenToolIcon, PlayIcon, SendIcon, SparklesIcon, Trash2Icon, VideoIcon, XIcon } from 'lucide-react';
 import { cn } from 'cn';
 import type { Action, Role, Scene } from '@/types';
 import { Websites } from '@/components/app/websites';
@@ -16,7 +16,7 @@ import { formulaById } from '@/lib/content/formulas';
 import { useSpoken, useT } from '@/lib/i18n';
 import { usePlayer } from '@/stores/player';
 
-const SIGN = { WHITEBOARD_DRAW: PenToolIcon, DISCUSSION: MessagesSquareIcon, ROUNDTABLE_DEBATE: MessagesSquareIcon, INTERACTIVE_UPDATE: SparklesIcon, PLAY_VIDEO: VideoIcon } as const;
+const SIGN = { WHITEBOARD_DRAW: PenToolIcon, WHITEBOARD_OPEN: PenToolIcon, WHITEBOARD_HIDE: XIcon, WHITEBOARD_REMOVE: Trash2Icon, CONTINUE: PlayIcon, PAUSE: PauseIcon, DISCUSSION: MessagesSquareIcon, ROUNDTABLE_DEBATE: MessagesSquareIcon, INTERACTIVE_UPDATE: SparklesIcon, PLAY_VIDEO: VideoIcon } as const;
 
 /** Everything said on this page. Tap a line to hear it again from there. */
 export function Notes({ scene, roles, sources, className }: { scene?: Scene; roles: Role[]; sources?: { title: string; url: string }[]; className?: string }) {
@@ -30,6 +30,11 @@ export function Notes({ scene, roles, sources, className }: { scene?: Scene; rol
     if (a.type === 'SPEAK') return <><span className="font-medium">{nameOf(roles, a.role)}</span> <span className="text-muted-foreground"><Rich text={say(a.text, a.si)} plain /></span></>;
     if (a.type === 'DISCUSSION' || a.type === 'ROUNDTABLE_DEBATE') return <><span className="font-medium">{t('Class discussion')}</span> <span className="text-muted-foreground"><Rich text={a.topic} plain /></span></>;
     if (a.type === 'WHITEBOARD_DRAW') return <span className="text-muted-foreground">{t('Drawing on the whiteboard')}</span>;
+    if (a.type === 'WHITEBOARD_OPEN') return <span className="text-muted-foreground">{t('Opening the whiteboard')}</span>;
+    if (a.type === 'WHITEBOARD_HIDE') return <span className="text-muted-foreground">{t('Whiteboard closed')}</span>;
+    if (a.type === 'WHITEBOARD_REMOVE') return <span className="text-muted-foreground">{t('Whiteboard removed')}</span>;
+    if (a.type === 'CONTINUE') return <span className="text-muted-foreground">{t('Continuing the lesson')}</span>;
+    if (a.type === 'PAUSE') return <span className="text-muted-foreground">{t('A short pause for a question')}</span>;
     if (a.type === 'INTERACTIVE_UPDATE') return <span className="text-muted-foreground">{t('The teacher moves the model')}</span>;
     if (a.type === 'PLAY_VIDEO') return <span className="text-muted-foreground">{t('Video')}</span>;
     return null;
@@ -46,7 +51,7 @@ export function Notes({ scene, roles, sources, className }: { scene?: Scene; rol
             const body = line(a);
             if (!body) return null;
             const Icon = a.type === 'SPEAK' ? null : SIGN[a.type as keyof typeof SIGN];
-            const on = i === step && status !== 'idle';
+            const on = i === step && (status === 'playing' || status === 'paused');
             return (
               <li key={a.id}>
                 <button ref={on ? now : undefined} type="button" onClick={() => jump(i)} aria-current={on || undefined} className="flex w-full gap-2.5 rounded-md px-2 py-2 text-start text-sm leading-relaxed outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring aria-[current=true]:bg-brand-soft">
@@ -64,7 +69,7 @@ export function Notes({ scene, roles, sources, className }: { scene?: Scene; rol
 }
 export function ClassChat({ roles, onAsk, className }: { roles: Role[]; onAsk: (text: string) => void; className?: string }) {
   const t = useT();
-  const { messages, asking } = usePlayer();
+  const { messages, asking, searching } = usePlayer();
   const [text, setText] = useState('');
   const end = useRef<HTMLDivElement>(null);
   useEffect(() => { end.current?.scrollIntoView({ block: 'nearest' }); }, [messages]);
@@ -83,9 +88,10 @@ export function ClassChat({ roles, onAsk, className }: { roles: Role[]; onAsk: (
         )}
         {messages.map((m) =>
           m.role === 'student' ? <p key={m.id} className="ms-auto w-fit max-w-[85%] rounded-2xl rounded-ee-sm bg-primary px-3.5 py-2 text-[15px] text-primary-foreground"><Rich text={m.text} plain /></p> : (
-            <div key={m.id} className="grid grid-cols-[auto_1fr] gap-2.5"><RoleAvatar look={lookOf(roles, m.role)} className="size-8" /><div className="min-w-0"><p className="text-xs font-medium text-muted-foreground">{nameOf(roles, m.role)}</p><div className="text-[15px] leading-relaxed">{m.text ? <Rich text={m.text} /> : <Spinner />}</div></div></div>
+            <div key={m.id} className="grid grid-cols-[auto_1fr] gap-2.5"><RoleAvatar look={lookOf(roles, m.role)} className="size-8" /><div className="min-w-0"><p className="text-xs font-medium text-muted-foreground">{nameOf(roles, m.role)}</p><div className="text-[15px] leading-relaxed">{m.text ? <Rich text={m.text} /> : <Spinner />}</div><Websites list={m.sources} name="From these websites" /></div></div>
           ),
         )}
+        {searching && <p className="flex items-center gap-2 text-sm text-muted-foreground"><Spinner className="size-4" /> {t('Searching the web')}</p>}
         <div ref={end} />
       </div>
       <form onSubmit={send} className="flex gap-1.5 border-t p-3">

@@ -5,6 +5,7 @@ import { existsSync } from 'node:fs';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import path from 'node:path';
 import { test } from 'node:test';
+import { z } from 'zod';
 
 // The app imports with "@/..." and without file endings. Teach Node to do the same.
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -20,7 +21,8 @@ registerHooks({
 process.env.ALLOW_LOCAL_MODELS = '1';
 for (const name of ['GEMINI_API_KEY', 'GOOGLE_API_KEY', 'OPENAI_API_KEY', 'OPENAI_BASE_URL', 'INFERWAY_API_KEY', 'MY_SCHOOL_MODEL']) delete process.env[name];
 const { modelsFor } = await import('../lib/ai/model-list.ts');
-const { askText, mediaModel, textModel } = await import('../lib/ai/providers.ts');
+const { askJson, askText, mediaModel, streamText, textModel } = await import('../lib/ai/providers.ts');
+const { INFERWAY_BUSY_MESSAGE, inferwayBusy, noteInferwayFailure, noteInferwaySuccess, resetInferwayHealth } = await import('../lib/ai/inferway-health.ts');
 const ids = (kind: 'text' | 'image' | 'tts' | 'stt', raw: RawModel[], gemini = false) => modelsFor(kind, raw, gemini).map((m) => m.id);
 
 test('Inferway: price after the discount, unfiltered models last', () => {
@@ -61,6 +63,21 @@ test('Inferway is for text only, and an address left from another provider is no
   delete process.env.OPENAI_API_KEY;
 });
 
+test('The built-in Inferway model cannot be changed by environment or job settings', () => {
+  const oldKey = process.env.INFERWAY_API_KEY;
+  const oldModel = process.env.MY_SCHOOL_MODEL;
+  process.env.INFERWAY_API_KEY = 'site-key';
+  process.env.MY_SCHOOL_MODEL = 'another/model';
+  try {
+    assert.equal(textModel(undefined)?.model, 'qwen/qwen4-35b-a3b-uncensored');
+    assert.equal(textModel(undefined, 'another/model')?.model, 'qwen/qwen4-35b-a3b-uncensored');
+    assert.equal(textModel(mine, 'another/model')?.model, 'another/model', 'a personal Inferway key keeps its choice');
+  } finally {
+    if (oldKey === undefined) delete process.env.INFERWAY_API_KEY; else process.env.INFERWAY_API_KEY = oldKey;
+    if (oldModel === undefined) delete process.env.MY_SCHOOL_MODEL; else process.env.MY_SCHOOL_MODEL = oldModel;
+  }
+});
+
 /** Answers like the service would, and keeps what was sent. */
 async function ask(answers: [number, string][], json = false) {
   const sent: { url: string; key: string | null; body: Record<string, unknown> }[] = [];
@@ -87,11 +104,163 @@ test('Inferway: the request and the answer', async () => {
   assert.equal(sent[0].body.model, 'openai/gpt-6-luna');
   assert.ok(sent[0].body.max_tokens && sent[0].body.response_format);
 });
+test('Inferway bulk JSON uses the answer, not its reasoning', async () => {
+  const body = JSON.stringify({ choices: [{ message: { role: 'assistant', reasoning_content: 'private plan', content: 'Hello', finish_reason: 'stop' } }] });
+  const { sent, text } = await ask([[200, body]], true);
+  assert.equal(text, 'Hello');
+  assert.equal(sent[0].body.stream, true, 'low-level streaming keeps its streaming request');
+});
+test('Structured Inferway generation uses bulk content and ignores reasoning', async () => {
+  const real = globalThis.fetch;
+  let sent: Record<string, unknown> = {};
+  globalThis.fetch = async (_url, init) => {
+    sent = JSON.parse(String(init?.body)) as Record<string, unknown>;
+    return new Response(JSON.stringify({ choices: [{ message: { reasoning_content: 'not the answer', content: '{"title":"Photosynthesis"}' } }] }), { status: 200 });
+  };
+  try {
+    const config = textModel({ ...mine, model: 'qwen/qwen4-35b-a3b-uncensored' })!;
+    const answer = await askJson(config, z.object({ title: z.string() }), { system: 's', prompt: 'p' });
+    assert.deepEqual(answer, { title: 'Photosynthesis' });
+    assert.equal(sent.stream, false);
+    assert.equal(sent.max_tokens, 16_384);
+  } finally {
+    globalThis.fetch = real;
+  }
+});
+test('A bulk answer is accepted even when streaming was requested', async () => {
+  const real = globalThis.fetch;
+  globalThis.fetch = async () => new Response(JSON.stringify({ choices: [{ message: { content: 'Bulk answer' } }] }), { status: 200 });
+  try {
+    let text = '';
+    for await (const piece of streamText(textModel(mine)!, { system: 's', prompt: 'p' })) text += piece;
+    assert.equal(text, 'Bulk answer');
+  } finally {
+    globalThis.fetch = real;
+  }
+});
+test('Reasoning and empty provider chunks are not answer text but keep the connection alive', async () => {
+  const real = globalThis.fetch;
+  globalThis.fetch = async () => new Response(': waiting\n\ndata: {"choices":[{"delta":{"reasoning_content":"thinking"}}]}\n\ndata: {"choices":[{}]}\n\ndata: {"choices":[{"delta":{"content":"Done"}}]}\n\ndata: [DONE]\n\n');
+  try {
+    let text = '';
+    for await (const piece of streamText(textModel(mine)!, { system: 's', prompt: 'p' })) text += piece;
+    assert.equal(text, 'Done');
+  } finally {
+    globalThis.fetch = real;
+  }
+});
+test('Reasoning and empty activity reset silence even when the whole answer takes longer', async () => {
+  const real = globalThis.fetch;
+  const encoder = new TextEncoder();
+  globalThis.fetch = async () => new Response(new ReadableStream({
+    async start(controller) {
+      const send = async (text: string, delay = 0) => {
+        if (delay) await new Promise((resolve) => setTimeout(resolve, delay));
+        controller.enqueue(encoder.encode(text));
+      };
+      await send('data: {"choices":[{"delta":{"reasoning_content":"thinking"}}]}\n\n');
+      await send('data: {"choices":[{}]}\n\n', 30);
+      await send('data: {"choices":[{"delta":{"content":"Done"}}]}\n\n', 30);
+      await send('data: [DONE]\n\n', 30);
+      controller.close();
+    },
+  }));
+  try {
+    let text = '';
+    for await (const piece of streamText(textModel(mine)!, { system: 's', prompt: 'p', silenceMs: 50, timeoutMs: 500 })) text += piece;
+    assert.equal(text, 'Done');
+  } finally {
+    globalThis.fetch = real;
+  }
+});
+test('The final SSE line is read without a trailing newline', async () => {
+  const real = globalThis.fetch;
+  globalThis.fetch = async () => new Response('data: {"choices":[{"delta":{"content":"Last piece"}}]}');
+  try {
+    let text = '';
+    for await (const piece of streamText(textModel(mine)!, { system: 's', prompt: 'p' })) text += piece;
+    assert.equal(text, 'Last piece');
+  } finally {
+    globalThis.fetch = real;
+  }
+});
+test('A compact structured request can decline a second attempt', async () => {
+  const real = globalThis.fetch;
+  let calls = 0;
+  globalThis.fetch = async () => {
+    calls++;
+    return new Response(JSON.stringify({ choices: [{ message: { content: 'not JSON' } }] }), { status: 200 });
+  };
+  try {
+    const config = textModel({ ...mine, model: 'qwen/qwen4-35b-a3b-uncensored' })!;
+    await assert.rejects(askJson(config, z.object({ title: z.string() }), { system: 's', prompt: 'p', retry: false }), /right shape/);
+    assert.equal(calls, 1);
+  } finally {
+    globalThis.fetch = real;
+  }
+});
+test('Inferway capacity failures start a cooldown and a success clears it', async () => {
+  resetInferwayHealth();
+  try {
+    noteInferwayFailure(new Error('The AI service took too long. Try again.'));
+    assert.equal(inferwayBusy(), true);
+    let calls = 0;
+    const real = globalThis.fetch;
+    globalThis.fetch = async () => { calls++; return new Response(''); };
+    try {
+      await assert.rejects(async () => {
+        for await (const _ of streamText(textModel({ ...mine, model: 'qwen/qwen4-35b-a3b-uncensored' })!, { system: 's', prompt: 'p' })) void _;
+      }, new RegExp(INFERWAY_BUSY_MESSAGE));
+      assert.equal(calls, 0, 'the cooldown does not make another provider request');
+    } finally {
+      globalThis.fetch = real;
+    }
+    noteInferwaySuccess();
+    assert.equal(inferwayBusy(), false);
+  } finally {
+    resetInferwayHealth();
+  }
+});
+test('A request can set its own output limit', async () => {
+  const sent: Record<string, unknown>[] = [];
+  const real = globalThis.fetch;
+  globalThis.fetch = (async (_url: string, init: RequestInit) => {
+    sent.push(JSON.parse(String(init.body)) as Record<string, unknown>);
+    return new Response(stream(says('ok')), { status: 200 });
+  }) as typeof fetch;
+  try {
+    let text = '';
+    for await (const piece of streamText(textModel(mine)!, { system: 's', prompt: 'p', maxTokens: 1234 })) text += piece;
+    assert.equal(text, 'ok');
+    assert.equal(sent[0].max_tokens, 1234);
+  } finally {
+    globalThis.fetch = real;
+  }
+});
+test('A silent provider is stopped by the request silence limit', async () => {
+  const real = globalThis.fetch;
+  globalThis.fetch = ((_url: string, init: RequestInit) => new Promise((_resolve, reject) => {
+    init.signal?.addEventListener('abort', () => reject(init.signal?.reason), { once: true });
+  })) as typeof fetch;
+  try {
+    await assert.rejects(async () => {
+      for await (const _ of streamText(textModel(mine)!, { system: 's', prompt: 'p', silenceMs: 20, timeoutMs: 1000 })) void _;
+    }, /took too long/);
+  } finally {
+    globalThis.fetch = real;
+  }
+});
 test('A model that refuses the JSON switch is asked again without it', async () => {
   const { sent, text } = await ask([[400, '{"error":{"message":"response_format is not supported"}}'], [200, stream(says('{}'))]], true);
   assert.equal(text, '{}');
   assert.equal(sent.length, 2);
   assert.ok(!('response_format' in sent[1].body));
+  assert.equal(sent[1].body.max_tokens, 8192, 'the retry keeps the output bound');
+});
+test('A failed JSON-format fallback reports the actual provider error', async () => {
+  const { sent, text } = await ask([[400, '{"error":{"message":"response_format is not supported"}}'], [429, '{"error":{"type":"rate_limited"}}']], true);
+  assert.equal(sent.length, 2);
+  assert.match(text, /reached its limit/);
 });
 test('Errors are said in plain words', async () => {
   const cases: [number, string, RegExp][] = [

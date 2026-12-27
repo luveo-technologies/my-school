@@ -8,6 +8,7 @@ import { whatTitle } from './plan';
 export interface Word { word: string; meaning: string }
 interface Part { title: string; lines: string[] }
 
+const heading = (text: string) => text.length <= 64 ? text : `${text.slice(0, 61).replace(/\s+\S*$/, '')}…`;
 const SKIP = /^(see also|references?|external links|further reading|notes|bibliography|sources|gallery|related pages|other websites|more reading|citations|footnotes|works cited|in popular culture|etymology|publications)$/i;
 const DANGLING = /^(however|but|also|where|which|whose|and|or|it|its|this|these|those|they|their|he|she|his|her|such|for example|for instance|then|both|another|other|as a result|therefore|thus|because of this|in addition|there|of (these|those|this)|in this|at (the|this) time|we have no|we do|it is not known)\b/i;
 const COMMON = new Set('about above after again against almost along already although always among another around became because become been before began being below better between beyond both called cannot common could different does doing during each early either enough especially even every example first follow following found from further given great group having help here however important include including into itself just kind known large later least less like likely made main make makes making many might more most much must near nearly need never next often once only other others over part people perhaps place point possible same several should since small some something still such take than that their them themselves then there these they thing things this those though three through time times today together toward under until upon used using usually various very want water way ways well were what when where whether which while whole whose will with within without work world would year years your number order result results form forms type types name names state states century side sides end area areas'.split(' '));
@@ -35,7 +36,7 @@ function read(text: string): { parts: Part[]; words: Word[] } {
     if (head) {
       const sub = head[1].length > 2 && head[1][0] === '=';
       if (!sub) skip = SKIP.test(head[2]);
-      if (!sub && !skip) parts.push({ title: head[2], lines: [] });
+      if (!sub && !skip) parts.push({ title: heading(head[2]), lines: [] });
       // An empty line keeps "These volcanoes…" from joining a sentence that stood under another small heading.
       if (sub && !skip) parts[parts.length - 1].lines.push('');
     } else if (line && !skip) {

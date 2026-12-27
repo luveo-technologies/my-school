@@ -30,6 +30,7 @@ import { PageList } from './page-list';
 import { PlayerBar } from './player-bar';
 import { ClassChat, Notes } from './side-panel';
 import { renewCourse } from '@/lib/content/deck';
+import { displayScenes } from '@/lib/content/reveal';
 import { SlideCanvas, SlideFlow } from './slide-view';
 
 const Editor = dynamic(() => import('./editor/editor').then((m) => m.Editor));
@@ -58,7 +59,7 @@ export function ClassroomRoute() {
 
 export function Classroom({ course }: { course: Course }) {
   const t = useT();
-  const { index, status, finished, spotlight, how, laser, shapes, boardOpen, freshFrom, push, video, courseId, open, leave, goTo, toggleBoard, ask, finish } = usePlayer();
+  const { index, status, finished, spotlight, how, laser, shapes, boardOpen, freshFrom, push, video, courseId, open, leave, goTo, toggleBoard, removeBoard, play, ask, finish } = usePlayer();
   const busy = useRun((s) => s.busy.some((b) => b.startsWith(course.id)));
   const wide = useMedia('(min-width: 1024px)');
   const phone = useMedia('(max-width: 767px)');
@@ -73,9 +74,10 @@ export function Classroom({ course }: { course: Course }) {
   const [make, setMake] = useState<MakeMode>(null);
   const hasAi = useHasAi();
   const root = useRef<HTMLDivElement>(null);
-  const scene = courseId === course.id ? course.scenes[index] : course.scenes[0];
+  const scenes = useMemo(() => displayScenes(course.scenes), [course.scenes]);
+  const scene = courseId === course.id ? scenes[index] : scenes[0];
   const kind = scene?.content?.type;
-  const total = course.scenes.length;
+  const total = scenes.length;
 
   useEffect(() => {
     // The page where a lesson is made can send a student straight to one page.
@@ -144,7 +146,7 @@ export function Classroom({ course }: { course: Course }) {
   const slide = scene?.content?.type === 'slide' ? scene.content : null;
   const light = mark ?? spotlight;
   const bar = <PlayerBar total={total} steps={scene?.actions.length ?? 0} pointer={pointer} onPointer={() => { setPointer(!pointer); setMark(null); }} full={full} onFull={toggleFull} canPlay={!!scene?.actions.length} slide={!!slide} />;
-  const board = boardOpen && slide && <Whiteboard shapes={shapes} freshFrom={freshFrom} onClose={toggleBoard} />;
+  const board = boardOpen && slide && <Whiteboard shapes={shapes} freshFrom={freshFrom} onClose={toggleBoard} onRemove={removeBoard} onContinue={() => { toggleBoard(); play(); }} />;
   const dock = <Dock roles={course.roles} open={hand} setOpen={setHand} onAsk={onAsk} />;
   const room = (
     <div className="flex min-h-0 min-w-0 flex-1 flex-col">

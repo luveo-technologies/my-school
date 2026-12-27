@@ -3,34 +3,15 @@
 import type { Book } from '@/types';
 import { MAX_BOOK_MB } from '@/lib/config';
 import { readMaterial } from '@/lib/files';
-import { chaptersOf, cleanText, type Bookmark } from './chapters';
+import { chaptersOf, cleanText } from './chapters';
+import { readPdfBytes } from './pdf';
 
 type Read = Pick<Book, 'name' | 'size' | 'pages' | 'script' | 'chapters'>;
 export const BOOK_FILES = '.pdf,.txt,.md,.png,.jpg,.jpeg,.webp';
 const bare = (name: string) => name.replace(/\.\w+$/, '').replace(/[_-]+/g, ' ').trim();
 
-async function readPdf(file: File, onPage: (n: number, of: number) => void): Promise<{ pages: string[]; marks: Bookmark[] }> {
-  const { getDocumentProxy } = await import('unpdf');
-  const pdf = await getDocumentProxy(new Uint8Array(await file.arrayBuffer())).catch((e: unknown) => { throw new Error(e instanceof Error && /password/i.test(e.name + e.message) ? 'This PDF has a password. Save a copy without it and try again.' : 'That PDF could not be opened.'); });
-  const pages: string[] = [];
-  for (let n = 1; n <= pdf.numPages; n++) {
-    const page = await pdf.getPage(n);
-    const { items } = await page.getTextContent();
-    pages.push(items.map((i) => ('str' in i ? i.str + (i.hasEOL ? '\n' : '') : '')).join(''));
-    page.cleanup();
-    onPage(n, pdf.numPages);
-    // The page of the app stays usable while a long book is read.
-    if (n % 6 === 0) await new Promise((r) => setTimeout(r));
-  }
-  const marks: Bookmark[] = [];
-  for (const item of (await pdf.getOutline().catch(() => null)) ?? []) {
-    try {
-      const dest = typeof item.dest === 'string' ? await pdf.getDestination(item.dest) : item.dest;
-      if (dest?.[0]) marks.push({ title: item.title.replace(/^\s*\d{1,2}\s*[.):-]?\s*/, '').trim() || item.title, page: await pdf.getPageIndex(dest[0] as Parameters<typeof pdf.getPageIndex>[0]) });
-    } catch { /* a bookmark that points nowhere */ }
-  }
-  await pdf.cleanup().catch(() => {});
-  return { pages, marks };
+async function readPdf(file: File, onPage: (n: number, of: number) => void) {
+  return readPdfBytes(new Uint8Array(await file.arrayBuffer()), onPage);
 }
 export async function readBook(file: File, onPage: (n: number, of: number) => void): Promise<Read> {
   if (file.size > MAX_BOOK_MB * 1_048_576) throw new Error('This book is too large. Split it, or upload one chapter.');

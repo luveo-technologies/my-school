@@ -15,6 +15,7 @@ import { useT } from '@/lib/i18n';
 import { gradeOf, levelName, maxOf } from '@/lib/papers/format';
 import { useDaily } from '@/stores/daily';
 import { usePapers } from '@/stores/papers';
+import { ExistingPaperList } from './existing-papers';
 import { PrintPaper } from './print-paper';
 import { Result } from './result';
 import { Sitting } from './sitting';
@@ -64,13 +65,14 @@ function Front({ paper, onPrint }: { paper: Paper; onPrint: (v: 'questions' | 'a
   const { wish } = paper;
   const start = (clock: boolean) => { usePapers.getState().start(paper.id, clock); window.scrollTo(0, 0); };
   const total = paper.minutes[0] + paper.minutes[1];
+  const term = [wish.term, wish.year ? String(wish.year) : ''].filter(Boolean).join(' ');
   return (
     <main className="mx-auto w-full max-w-3xl px-3 pt-3 pb-16 sm:px-6">
       <Button asChild variant="ghost" className="-ms-2 mb-3"><Link href={PAPERS}><ArrowLeftIcon className="rtl:rotate-180" /> {t('Your papers')}</Link></Button>
       <article className="space-y-7 rounded-3xl border bg-card p-6 sm:p-9">
         <header className="flex items-start gap-4 border-b pb-6">
           <SubjectIcon kind={wish.from.type === 'weak' ? 'weak' : wish.kind} className="size-14" />
-          <div><p className="font-semibold text-muted-foreground">{levelName(wish, t)} · {t('Model paper')}</p><h1 className="text-2xl leading-tight font-bold tracking-tight sm:text-3xl"><PaperTitle paper={paper} /></h1></div>
+          <div><p className="font-semibold text-muted-foreground">{levelName(wish, t)}{term ? ` · ${term}` : ''} · {t('Model paper')}</p><h1 className="text-2xl leading-tight font-bold tracking-tight sm:text-3xl"><PaperTitle paper={paper} /></h1></div>
         </header>
         {([1, 2] as const).map((n) => { const parts = paper.parts.filter((p) => p.paper === n); return parts.length > 0 && (
           <section key={n} className="space-y-3">
@@ -79,6 +81,7 @@ function Front({ paper, onPrint }: { paper: Paper; onPrint: (v: 'questions' | 'a
           </section>
         ); })}
         {paper.note && <div className="space-y-1 text-[15px] text-muted-foreground">{paper.note.split('\n').map((l) => <p key={l}>{t(l)}</p>)}</div>}
+        <ExistingPaperList papers={paper.existingPapers ?? []} />
         <div className="flex flex-wrap gap-3 border-t pt-6">
           <Button size="lg" onClick={() => start(true)}><ClockIcon /> {t('Start with the clock, {time}', { time: timeText(total, t) })}</Button>
           <Button size="lg" variant="outline" onClick={() => start(false)}><PlayIcon /> {t('Start without a clock')}</Button>

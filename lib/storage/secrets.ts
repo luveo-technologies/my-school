@@ -21,6 +21,23 @@ export async function saveSecret(name: string, value: string): Promise<void> {
   const data = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, await lock(), new TextEncoder().encode(value));
   localStorage.setItem(PREFIX + name, `${pack(iv)}.${pack(new Uint8Array(data))}`);
 }
+/** Also keep a copy on the server when its private data folder is available. */
+export async function saveSecretOnServer(name: string, value: string): Promise<boolean> {
+  const [service, provider] = name.split(':');
+  if (!service || !provider) return false;
+  try {
+    const response = await fetch('/api/secrets', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ service, provider, key: value }),
+      cache: 'no-store',
+    });
+    return response.ok;
+  } catch {
+    return false;
+  }
+}
+
 export async function readSecret(name: string): Promise<string> {
   const stored = localStorage.getItem(PREFIX + name);
   if (!stored) return '';

@@ -2,6 +2,9 @@ import type { Role, TopicId } from '@/types';
 
 export const APP_NAME = 'My School';
 
+/** The model used only by the site's own Inferway key. Personal Inferway keys keep their own choices. */
+export const SITE_INFERWAY_TEXT_MODEL = 'qwen/qwen4-35b-a3b-uncensored';
+
 /** The one place that names AI models. Checked against provider lists in December 2026. */
 export const DEFAULT_MODEL = 'gemini-flash-lite-latest';
 export const MODELS = {

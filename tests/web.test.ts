@@ -15,8 +15,9 @@ registerHooks({
     return next(base ? pathToFileURL(base).href : specifier, context);
   },
 });
-const { articleFrom, freeSearch, linesFrom, notesFrom, tavily, tidy } = await import('../lib/ai/web.ts');
+const { articleFrom, deepSearch, freeSearch, linesFrom, notesFrom, tavily, tidy } = await import('../lib/ai/web.ts');
 const { builtInOutline } = await import('../lib/tutor/outline.ts');
+const { planWish } = await import('../lib/tutor/plan-chat.ts');
 const { localReply, wantsFact } = await import('../lib/tutor/helpers.ts');
 
 const real = globalThis.fetch;
@@ -62,6 +63,33 @@ test('The search needs no key, and uses one when it is there', async () => {
   assert.equal(calls[1].headers.authorization, 'Bearer tvly-test');
   globalThis.fetch = real;
 });
+test('Deep search asks both providers together and keeps pages from each', async () => {
+  let active = 0;
+  let simultaneous = 0;
+  const calls: string[] = [];
+  globalThis.fetch = (async (url: string) => {
+    calls.push(String(url));
+    active++;
+    simultaneous = Math.max(simultaneous, active);
+    await new Promise((done) => setTimeout(done, 20));
+    active--;
+    const tavilyCall = String(url).includes('tavily');
+    const body = tavilyCall
+      ? { results: [{ title: 'Volcano from Tavily', url: 'https://tavily.example/volcano', content: volcano }] }
+      : { data: { web: [{ title: 'Volcano from Firecrawl', url: 'https://firecrawl.example/volcano', description: 'A volcano has a crater at the top. Lava and ash come out when it erupts. The molten rock below is called magma.' }] } };
+    return new Response(JSON.stringify(body), { status: 200 });
+  }) as typeof fetch;
+  try {
+    const found = await deepSearch('deep volcano');
+    assert.equal(simultaneous, 2, 'the providers must not wait for one another');
+    assert.equal(calls.length, 2);
+    assert.deepEqual(new Set(found?.sources.map((s) => s.url)), new Set(['https://tavily.example/volcano', 'https://firecrawl.example/volcano']));
+    await deepSearch('deep volcano');
+    assert.equal(calls.length, 2, 'the deep result is cached too');
+  } finally {
+    globalThis.fetch = real;
+  }
+});
 test('When one free service says it is enough, the other one is asked', async () => {
   const web = results.map(({ title, url, content }) => ({ title, url, description: content }));
   const calls = pretend(({ url }) => (url.includes('tavily') ? [429, { detail: 'hourly_cap_reached' }] : [200, { data: { web } }]));
@@ -80,6 +108,14 @@ test('Without an AI model an answer is one sentence from each website, with its 
   assert.ok(!wantsFact(ask));
   assert.match(localReply(ask)[0].text, /A volcano is an opening .*\(britannica\.com\)/);
   assert.match(localReply({ ...ask, text: 'Where was it played?' })[0].text, /no clear answer/);
+  assert.match(localReply({ ...ask, mode: 'class' as const })[0].text, /This is what I found on the web/);
+  assert.match(localReply({ ...ask, mode: 'mentor' as const })[0].text, /next small step/);
+  const question = planWish('What is a volcano?', [], 'Volcano', notes, 'What is a volcano?');
+  assert.equal(question.add.length, 0, 'a web question does not silently add a page');
+  assert.match(question.say, /britannica\.com/);
+  const edit = planWish('Add a game', [], 'Volcano', notes);
+  assert.equal(edit.add.length, 1, 'an edit command keeps its structured change');
+  assert.ok(!/This is what I found on the web/.test(edit.say));
 });
 test('A question about the last one gets the newest year, from any page of a website', () => {
   const page = (n: number, text: string) => ({ title: `Page ${n}`, url: `https://en.wikipedia.org/${n}`, text });

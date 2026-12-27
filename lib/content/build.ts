@@ -263,15 +263,17 @@ export type PlanItem = OutlineItem & { make?: { page: 'idea' | 'why' | 'worked' 
 /** What a lesson made from a text already knows about a page. */
 export interface PageExtra { picture?: Picture; /** The parts of the lesson, for a page with a map of it. */ map?: { title: string; parts: { name: string; words: string[] }[] }; words?: { word: string; meaning: string }[]; questions?: QuizQuestion[]; credit?: string; /** Questions of classmates about this page, with the answer of the teacher. */ asks?: { role: string; text: string; answer: string }[]; /** Which page of the lesson it is, for its colours. */ page?: number }
 
-export function planLesson(topic: PracticeTopic, pace: Pace, interactive: boolean): PlanItem[] {
+export function planLesson(topic: PracticeTopic, pace: Pace, _interactive?: boolean): PlanItem[] {
   const t = TOPICS[topic];
   const item = (page: NonNullable<PlanItem['make']>['page'], type: OutlineItem['type'], title: string, points: string[], n?: number): PlanItem => ({ id: `${topic}-${page}${n ?? ''}`, type, title, points, make: { page, topic, n } });
+  // These are explanatory pages, not a mandatory agenda. Practice, a quiz and
+  // other activities are added by the outline only when the request needs them.
   const items: PlanItem[] = [item('idea', 'slide', WHAT[topic], [t.idea.en]), item('why', 'slide', 'How it works', [t.why.en])];
   if (pace !== 'challenge') items.push(item('worked', 'slide', 'Worked example', ['One question solved step by step'], 0));
-  if (interactive) items.push(item('play', 'interactive', 'Your turn to try', [t.play.challenge]));
   items.push(item('trap', 'slide', 'A mistake to watch for', [t.trap.rule.en]));
   if (pace === 'guided') items.push(item('worked', 'slide', 'A second worked example', ['A slightly harder one'], 1));
-  items.push(item('quiz', 'quiz', 'Quick check', [pace === 'challenge' ? '5 questions, fewer hints' : '4 questions with hints']));
+  // Keep a recap available for a request that explicitly asks for a summary;
+  // withDoing removes it otherwise rather than forcing it onto every lesson.
   items.push(item('recap', 'slide', 'What to remember', [t.trap.rule.en]));
   return items;
 }

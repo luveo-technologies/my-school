@@ -1,6 +1,7 @@
 /** The small chat next to a lesson plan: it adds, changes, moves and removes pages. */
 import type { OutlineItem } from '@/types';
 import { isSummary } from './plan';
+import { linesFrom } from '@/lib/ai/web';
 
 export interface PlanChange {
   say: string;
@@ -47,8 +48,14 @@ const KINDS: [RegExp, Pick<OutlineItem, 'type' | 'want'>, string][] = [
 ];
 const aboutOf = (text: string) => text.match(/\b(?:about|on|for|of|explaining|that explains|with|showing)\s+(.{3,90}?)[.!?]*$/i)?.[1]?.replace(/^(?:the |a |an )?(?:page|slide)\s*\d+$/i, '').trim() ?? '';
 /** Reads a wish without a model. It understands adding, removing, moving and renaming. */
-export function planWish(text: string, items: OutlineItem[], topic: string): PlanChange {
+export function planWish(text: string, items: OutlineItem[], topic: string, web = '', asked = ''): PlanChange {
   const out: PlanChange = { say: '', add: [], change: [], remove: [], move: [] };
+  const edit = /\b(?:add|remove|delete|drop|move|rename|call|change|replace|make|show|find|search)\b|අයින්|මකන්න|එකතු|වෙනස්/i.test(text);
+  if (web && !edit) {
+    const found = linesFrom(web, asked || text);
+    out.say = found.length ? `This is what I found on the web.\n${found.map((line) => `${line.text} (${line.host})`).join('\n')}` : 'I found websites about this, but no clear answer in them. Open them and read more.';
+    return out;
+  }
   const pages = [...text.matchAll(NUMBER)].map((m) => +m[1]).filter((n) => n >= 1 && n <= items.length);
   const named = KINDS.find(([re]) => re.test(text));
   const first = (s: string) => s[0].toUpperCase() + s.slice(1);

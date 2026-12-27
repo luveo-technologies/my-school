@@ -1,6 +1,7 @@
 import { cookies } from 'next/headers';
 import { ACCESS_COOKIE, accessToken } from '@/lib/ai/access';
 import { geminiKey, textModel } from '@/lib/ai/providers';
+import { savedKeyNames } from '@/lib/server/keys';
 import { memoryKind } from '@/lib/server/memory';
 import { hasVoice } from '@/lib/server/voice';
 
@@ -18,6 +19,8 @@ export async function GET() {
     docs: true,
     database: !!process.env.DATABASE_URL,
     memory: memoryKind(),
+    /** Names only, so Settings can use a saved key without receiving its value. */
+    savedSecrets: savedKeyNames(),
     /** The free voice is on this server, so it speaks without a download. */
     voice: hasVoice() && !locked,
     locked,

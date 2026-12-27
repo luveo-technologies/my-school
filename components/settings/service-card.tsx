@@ -11,16 +11,16 @@ import { KEY_REFUSED } from '@/lib/ai/model-list';
 import { ADDRESS } from '@/lib/config';
 import { useT } from '@/lib/i18n';
 import { forgetModels, loadModels, useModelList, usualModel } from '@/lib/models';
-import { readSecret, saveSecret, secretName } from '@/lib/storage/secrets';
+import { readSecret, saveSecret, saveSecretOnServer, secretName } from '@/lib/storage/secrets';
 import { useSettings, type Service } from '@/stores/settings';
 import { ListState, ModelPicker } from './model-picker';
 
 export const SERVICES: { id: Service; name: string; note: string; without: string; openai: string }[] = [
-  { id: 'text', name: 'Text', note: 'Writes lessons, reads your working and answers questions.', without: 'Without it: built-in maths, and lessons on other subjects from Wikipedia or your notes.', openai: 'OpenAI or compatible' },
+  { id: 'text', name: 'Text', note: 'Writes lessons, reads your working and answers questions.', without: 'Without it: built-in maths, and other subjects from your notes. The AI can request a bounded web search.', openai: 'OpenAI or compatible' },
   { id: 'tts', name: 'Voices', note: 'Reads lessons aloud.', without: 'Without it: the voices on this device, or the free voice.', openai: 'OpenAI or compatible' },
   { id: 'stt', name: 'Voice typing', note: 'Turns speech into text.', without: 'Without it: the voice typing in your browser, if it has one.', openai: 'OpenAI or compatible' },
   { id: 'image', name: 'Pictures', note: 'Paints pictures for slides in the editor.', without: 'Without it: pictures are drawn with code, and you can add your own.', openai: 'OpenAI or compatible' },
-  { id: 'search', name: 'Web search', note: 'Finds websites for lessons and for the Study chat.', without: 'Until a key is saved, the free search is used.', openai: 'Tavily' },
+  { id: 'search', name: 'Web search', note: 'Finds websites only when you test it or the AI explicitly requests it.', without: 'Until a key is saved, explicit searches use the free service.', openai: 'Tavily' },
   { id: 'docs', name: 'Reading files', note: 'Reads the words in photos you upload.', without: 'Without it: PDFs and text files still work.', openai: 'OpenAI or compatible' },
 ];
 const KEYS_AT: Record<string, [string, string]> = { gemini: ['aistudio.google.com', 'https://aistudio.google.com/apikey'], openai: ['platform.openai.com', 'https://platform.openai.com/api-keys'], inferway: ['inferway.ai', 'https://inferway.ai/console#keys'], tavily: ['app.tavily.com', 'https://app.tavily.com'] };
@@ -37,16 +37,18 @@ export function ServiceCard({ service }: { service: (typeof SERVICES)[number] })
   const [address, setAddress] = useState(config.baseUrl);
   const [busy, setBusy] = useState(false);
   const { provider, baseUrl } = config;
+  const name = provider === 'server' ? '' : secretName(id, provider);
+  const savedOnServer = !!name && !!status?.savedSecrets?.includes(name);
   useEffect(() => { setAddress(baseUrl); }, [baseUrl]);
   const tavily = id === 'search' && provider === 'openai';
   const saved = savedFor === provider;
   const list = useModelList(id);
   useEffect(() => {
-    if (provider === 'server') return;
+    if (provider === 'server') { setSavedFor(''); return; }
     let here = true;
-    void readSecret(secretName(id, provider)).then((k) => { if (here) setSavedFor(k ? provider : ''); });
+    void readSecret(name).then((k) => { if (here) setSavedFor(k || savedOnServer ? provider : ''); });
     return () => { here = false; };
-  }, [id, provider]);
+  }, [id, provider, name, savedOnServer]);
   useEffect(() => { if (saved && !tavily) void loadModels(id); }, [id, saved, tavily, baseUrl]);
   const onServer = id === 'text' ? !!status?.text : id === 'docs' ? !!status?.text : !!status?.[id];
   const usual = usualModel(id, config, list);
@@ -56,10 +58,19 @@ export function ServiceCard({ service }: { service: (typeof SERVICES)[number] })
   const works = free ? true : provider === 'server' ? onServer : saved && !refused && (tavily || !!(config.model || usual));
   const store = async () => {
     const next = key.trim();
-    await saveSecret(secretName(id, provider), next);
+    const serverSaved = await saveSecretOnServer(name, next);
+    // Keep the encrypted browser copy as a fallback for hosts without a folder.
+    if (next || serverSaved || !savedOnServer) await saveSecret(name, next).catch(() => {});
     setKey('');
-    setSavedFor(next ? provider : '');
-    toast.success(next ? t('Key saved on this device') : t('Key removed'));
+    await useServer.getState().load();
+    const localSaved = !!(await readSecret(name));
+    const serverNow = useServer.getState().status?.savedSecrets?.includes(name) ?? serverSaved;
+    setSavedFor(next && (localSaved || serverNow) ? provider : '');
+    if (next) {
+      if (serverSaved) toast.success(t('Key saved on this device'), { description: t('Also saved on the server.') });
+      else toast.warning(t('Key saved on this device'), { description: t('The server could not save it. It will remain in this browser.') });
+    } else if (serverSaved || !savedOnServer) toast.success(t('Key removed'));
+    else toast.error(t('The server could not remove the saved key. Try again.'));
     if (!next) forgetModels(id);
     else if (!tavily) void loadModels(id, true);
   };

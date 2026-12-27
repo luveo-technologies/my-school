@@ -77,7 +77,7 @@ export type SlideElement =
   | (ElementBase & { type: 'icon'; name: string; tone: Tone; plate?: 'none' | 'soft' | 'solid' })
   /** A box with a heading, a few words, and an icon, a number or a large figure. */
   | (ElementBase & { type: 'card'; title?: string; text?: string; icon?: string; big?: string; badge?: string; tone: Tone; look: CardLook; row?: boolean })
-  | (ElementBase & { type: 'image'; src: string; alt: string })
+  | (ElementBase & { type: 'image'; src: string; alt: string; source?: { title: string; url: string } })
   | (ElementBase & { type: 'table'; rows: string[][] })
   | (ElementBase & {
       type: 'chart';
@@ -193,9 +193,21 @@ export type Action =
   | { id: string; type: 'PLAY_VIDEO'; elementId: string }
   | { id: string; type: 'DISCUSSION' | 'ROUNDTABLE_DEBATE'; topic: string; turns: Turn[] }
   | { id: string; type: 'WHITEBOARD_DRAW'; clear: boolean; shapes: BoardShape[] }
+  /** Open the existing board, optionally clearing it first. */
+  | { id: string; type: 'WHITEBOARD_OPEN'; clear?: boolean }
+  /** Close the board without losing its drawing; clear also empties it. */
+  | { id: string; type: 'WHITEBOARD_HIDE'; clear?: boolean }
+  /** Remove the board and, by default, its drawing. */
+  | { id: string; type: 'WHITEBOARD_REMOVE'; clear?: boolean }
+  /** Leave the board and continue with the next classroom action. */
+  | { id: string; type: 'CONTINUE' }
+  /** A short think pause, usually after a classmate asks a selected question. */
+  | { id: string; type: 'PAUSE'; ms: number; reason?: 'question' | 'thought' }
   | { id: string; type: 'INTERACTIVE_UPDATE'; state: Record<string, number | string | boolean> };
 export type SpotStyle = 'lift' | 'marker' | 'circle' | 'underline' | 'arrow';
 export type ActionType = Action['type'];
+/** An action sent by the AI before the client adds its local id. */
+export type ActionDraft = Action extends infer A ? A extends Action ? Omit<A, 'id'> : never : never;
 
 /* ---------- Courses ---------- */
 export interface OutlineItem {
@@ -265,12 +277,14 @@ export interface GenerationRun {
   outline: OutlineItem[];
   step: 'search' | 'roles' | 'outline' | 'pages' | 'done' | 'failed';
   /** What the student asked for in the small chat next to the plan. */
-  chat?: { role: 'student' | 'teacher'; text: string }[];
+  chat?: { role: 'student' | 'teacher'; text: string; sources?: { title: string; url: string }[] }[];
   sources: { title: string; url: string }[];
   /** What the web pages said, for the lesson writer. */
   notes?: string;
   /** What the web search found. The plan can be made again without a new search. */
-  web?: { sources: { title: string; url: string }[]; notes: string };
+  web?: { sources: { title: string; url: string }[]; notes: string; asked?: string };
+  /** Search can finish while the first outline is already arriving. */
+  searching?: boolean;
   courseId: string | null;
   error?: string;
   createdAt: number;
@@ -489,6 +503,8 @@ export interface ChatMessage {
   role: string;
   text: string;
   at: number;
+  /** Websites used for this answer, when web search was requested. */
+  sources?: { title: string; url: string }[];
 }
 export interface StudyThread {
   id: string;
@@ -527,6 +543,9 @@ export interface Subject {
   createdAt: number;
   updatedAt: number;
 }
+export type TextbookLanguage = 'en' | 'si' | 'ta';
+export interface TextbookChoice { id: string; name: string; grade: number; language: TextbookLanguage; subject: string }
+export interface BookSource { title: string; url: string; grade: number; language: TextbookLanguage; subject: string }
 export interface BookChapter { title: string; page: number; text: string }
 export interface Book {
   id: string;
@@ -536,6 +555,8 @@ export interface Book {
   pages: number;
   script: 'en' | 'si' | 'ta' | 'ar' | 'none';
   chapters: BookChapter[];
+  /** Present only for a book obtained from the official publisher. */
+  source?: BookSource;
   createdAt: number;
 }
 export interface DailyLevel {
@@ -612,9 +633,26 @@ export interface PaperWish {
   standard: Standard;
   grade: number;
   exam?: string;
+  /** Optional school-term metadata; blank means the student did not supply it. */
+  term?: string;
+  year?: number;
   format: PaperFormat;
   size: PaperSize;
   language: 'en' | 'si' | 'ta';
+}
+/** An external official or student-supplied paper, kept separate from attempt history. */
+export interface ExistingPaper {
+  id: string;
+  title: string;
+  url: string;
+  publisher: string;
+  source: 'official-catalog' | 'student-supplied';
+  grade?: number;
+  subject?: string;
+  standard?: Standard;
+  language?: TextbookLanguage;
+  term?: string;
+  year?: number;
 }
 export interface Paper {
   id: string;
@@ -628,6 +666,8 @@ export interface Paper {
   status: 'making' | 'ready' | 'failed';
   /** Said on the paper when something is different from what was asked. */
   note?: string;
+  /** Existing official/past papers related to this generated practice paper. */
+  existingPapers?: ExistingPaper[];
   engine: 'built-in' | 'model';
   sitting?: PaperSitting;
   past: { at: number; percent: number }[];

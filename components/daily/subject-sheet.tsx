@@ -17,6 +17,8 @@ import { starters } from '@/lib/quests/source';
 import { useDaily } from '@/stores/daily';
 import { useLibrary } from '@/stores/library';
 import { LevelFields } from './choose-subjects';
+import { OfficialBook } from './official-book';
+import { BookLessonButton } from './book-lesson';
 import { SubjectIcon } from './subject-icon';
 
 export function SubjectSheet({ id, finished, onClose }: { id: string | null; finished: Set<string>; onClose: () => void }) {
@@ -83,8 +85,9 @@ function Body({ subject, finished, onClose }: { subject: Subject; finished: Set<
     <div className="min-h-0 flex-1 space-y-8 overflow-y-auto scroll-thin p-4 sm:p-5">
       <section className="space-y-3">
         <h3 className="font-bold">{t('School book')}</h3>
-        {mine.map((b) => <div key={b.id} className="flex items-center gap-3 rounded-2xl border bg-card p-3"><BookIcon className="size-5 shrink-0 text-brand" aria-hidden /><div className="min-w-0 flex-1"><p className="bidi truncate font-semibold">{b.name}</p><p className="text-sm text-muted-foreground">{t('{n} pages', { n: b.pages })} · {t(b.chapters.length === 1 ? '1 chapter' : '{n} chapters', { n: b.chapters.length })}</p></div><Button variant="ghost" size="icon-sm" onClick={() => void removeBook(b.id)} aria-label={t('Remove {name}', { name: b.name })}><Trash2Icon /></Button></div>)}
+        {mine.map((b) => <div key={b.id} className="flex items-center gap-3 rounded-2xl border bg-card p-3"><BookIcon className="size-5 shrink-0 text-brand" aria-hidden /><div className="min-w-0 flex-1"><p className="bidi truncate font-semibold">{b.name}</p><p className="text-sm text-muted-foreground">{t('{n} pages', { n: b.pages })} · {t(b.chapters.length === 1 ? '1 chapter' : '{n} chapters', { n: b.chapters.length })}</p>{b.source && <a href={b.source.url} target="_blank" rel="noreferrer" className="block truncate text-xs text-brand underline underline-offset-4">{t('Official textbook source')}</a>}</div><BookLessonButton subject={subject} book={b} /><Button variant="ghost" size="icon-sm" onClick={() => void removeBook(b.id)} aria-label={t('Remove {name}', { name: b.name })}><Trash2Icon /></Button></div>)}
         <BookUpload subjectId={subject.id} small={mine.length > 0} />
+        <OfficialBook subject={subject} />
       </section>
       <section className="space-y-3">
         <div><h3 className="font-bold">{mine.length ? t('Chapters') : t('Topics')}</h3><p className="text-sm text-muted-foreground">{!mine.length && !subject.topics.length ? t('These are only to begin with. Add your book or your own topics, and they go away.') : t('Press one to do it next. Every one has three levels.')}</p></div>

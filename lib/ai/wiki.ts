@@ -2,6 +2,8 @@
  * Free facts for lessons on any subject. Simple English Wikipedia first, then the full one. No key needed.
  * The student's browser asks first, because Wikipedia lets a browser ask far more often than a server. The server is the spare.
  */
+import { lessonSearchText } from '@/lib/tutor/cleanup';
+
 export interface Article {
   title: string;
   url: string;
@@ -48,9 +50,9 @@ const stems = (s: string) => (s.toLowerCase().match(/[\p{L}\p{M}\d]{2,}/gu) ?? [
 /** "Explain how volcanoes erupt to a grade 9 class" becomes "volcanoes erupt". */
 export function searchWords(text: string): string {
   // "Grammar: adjectives" is about adjectives.
-  let q = text.replace(/\s+/g, ' ').replace(/^[\p{L} ]{3,20}: (?=\S{3})/u, '').replace(/\b(for|to)? ?(a |an |my )?(grade|year|class) \d+( (class|student|students|pupils))?\b/gi, ' ').replace(/[?!.“”"]/g, ' ')
+  let q = lessonSearchText(text).replace(/\s+/g, ' ').replace(/^[\p{L} ]{3,20}: (?=\S{3})/u, '').replace(/\b(for|to)? ?(a |an |my )?(grade|year|class) \d+( (class|student|students|pupils))?\b/gi, ' ').replace(/[?!.“”"]/g, ' ')
     // "Photosynthesis in 10 mins with a quiz" is about photosynthesis. The other words led the search to a wrong article.
-    .replace(/\b(?:(?:in|within|for|only|just|about) )*(?:\d+|an?|one|two|five|ten|fifteen|twenty|thirty) ?-?(?:min(?:ute)?s?|hours?)\b/gi, ' ')
+    .replace(/\b(?:(?:in|within|for|only|just|about) )*(?:\d+|an?|one|two|five|ten|fifteen|twenty|thirty) ?-?(?:min(?:ute)?s?|mins?|m|hrs?|hours?)\.?\b/gi, ' ')
     .replace(/\b(?:with|and) (?:an? |some |lots of )?(?:quiz(?:zes)?|games?|simulations?|projects?|pictures?|examples?)\b/gi, ' ').replace(/\b(?:for beginners|step by step|in (?:simple|easy) (?:words|english)|please|quickly)\b/gi, ' ').replace(/\s+/g, ' ').trim();
   for (let last = ''; last !== q; ) {
     last = q;
@@ -62,11 +64,15 @@ async function search(host: string, q: string): Promise<string[]> {
   const j = await api(host, { list: 'search', srsearch: q, srlimit: '6', srnamespace: '0' });
   const want = new Set(stems(q));
   const hits = (j.query as { search?: { title: string }[] } | undefined)?.search ?? [];
-  return hits.map(({ title }, rank) => {
+  const ranked = hits.map(({ title }, rank) => {
     const words = stems(title);
     const same = words.filter((w) => want.has(w)).length;
     return { title, same, score: same / Math.max(1, words.length) + same / Math.max(1, want.size) + (same === words.length ? 0.25 : 0) - rank * 0.06 };
-  }).filter((h) => !/^list of|disambiguation|\((song|album|film|band|tv series|video game|novel)\)/i.test(h.title) && (h.same > 0 || host === 'en')).sort((a, b) => b.score - a.score).map((h) => h.title);
+  }).filter((h) => !/^list of|disambiguation|\((song|album|film|band|tv series|video game|novel)\)/i.test(h.title));
+  // Keep the old fallback only when no result shares a topic word. Otherwise an
+  // English result about an unrelated subject can win merely because it ranks high.
+  const relevant = ranked.filter((h) => h.same > 0);
+  return (relevant.length ? relevant : ranked).sort((a, b) => b.score - a.score).map((h) => h.title);
 }
 async function read(host: string, title: string, intro: boolean): Promise<Page | null> {
   const [page] = pagesOf(await api(host, { prop: 'extracts|info|pageprops|pageimages', explaintext: '1', ...(intro ? { exintro: '1' } : {}), inprop: 'url', redirects: '1', piprop: 'name', pilicense: 'free', titles: title }));
@@ -74,14 +80,18 @@ async function read(host: string, title: string, intro: boolean): Promise<Page |
 }
 /** A film or a song with the same name as a school topic is not the topic. */
 const SHOW = /\b(?:is|was) (?:an?|the) (?:[\w’'-]+ ){0,7}(?:film|movie|album|song|single|band|sitcom|television series|video game)\b/i;
-async function find(query: string, intro = false): Promise<{ host: string; page: Page } | null> {
-  const q = searchWords(query);
+async function find(query: string, intro = false, raw = false): Promise<{ host: string; page: Page } | null> {
+  // A model-written search is used as written; keyword cleanup is only for the built-in lookup.
+  const q = raw ? query.replace(/\s+/g, ' ').trim() : searchWords(query);
   if (q.length < 2) return null;
+  const wanted = new Set(stems(q));
   let spare: { host: string; page: Page } | null = null;
   for (const host of ['simple', 'en']) {
     for (const title of (await search(host, q)).slice(0, 3)) {
       const page = await read(host, title, intro);
       if (!page || (SHOW.test(page.extract!.slice(0, 300)) && !/\b(film|movie|song|album|band|show|series|game)s?\b/i.test(q))) continue;
+      const pageWords = new Set(stems(`${page.title} ${page.extract}`));
+      if (wanted.size && ![...wanted].some((w) => pageWords.has(w))) continue;
       if (intro || page.extract!.length > 1800 || host === 'en') return { host, page };
       spare ??= { host, page };
     }
@@ -116,8 +126,8 @@ async function pictureOf(host: string, page: Page): Promise<{ src: string; alt: 
   for (let i = 0; i < data.length; i += 8192) bytes += String.fromCharCode(...data.subarray(i, i + 8192));
   return { src: `data:${mime};base64,${btoa(bytes)}`, alt: page.title, credit: `Picture: ${plain(info.extmetadata?.Artist?.value) || 'Wikimedia Commons'}, ${licence}.` };
 }
-export async function findArticle(query: string): Promise<Article | null> {
-  const got = await find(query);
+export async function findArticle(query: string, options: { raw?: boolean } = {}): Promise<Article | null> {
+  const got = await find(query, false, !!options.raw);
   if (!got) return null;
   const { host, page } = got;
   const [words, picture] = await Promise.all([keyWords(host, page).catch(() => ''), pictureOf(host, page).catch(() => null)]);

@@ -31,20 +31,25 @@ function Fit({ children, className, style, deps, look }: { children: ReactNode; 
   useLayoutEffect(() => {
     const el = ref.current;
     if (!el) return;
+    let alive = true;
     const run = () => {
+      if (!alive) return;
       let size = 1;
       el.style.setProperty('--fit', '1');
-      while (size > 0.6 && (el.scrollHeight > el.clientHeight + 2 || el.scrollWidth > el.clientWidth + 2)) {
-        size -= 0.04;
+      while (size > 0.5 && (el.scrollHeight > el.clientHeight + 2 || el.scrollWidth > el.clientWidth + 2)) {
+        size = Math.max(0.5, size - 0.04);
         el.style.setProperty('--fit', size.toFixed(2));
       }
     };
     run();
-    let alive = true;
+    // A card can change when the window, font or language changes. Watch its
+    // box as well as the initial render, rather than hiding the overflow once.
+    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(run);
+    observer?.observe(el);
     void document.fonts.ready.then(() => alive && run());
-    return () => { alive = false; };
+    return () => { alive = false; observer?.disconnect(); };
   }, [deps]);
-  return <div ref={ref} data-look={look} className={className} style={style}>{children}</div>;
+  return <div ref={ref} data-look={look} className={cn('min-h-0 min-w-0', className)} style={style}>{children}</div>;
 }
 
 export function Chart({ element, className }: { element: Extract<SlideElement, { type: 'chart' }>; className?: string }) {
@@ -120,7 +125,8 @@ export const isFrame = (e: SlideElement) => e.type === 'card' && !e.title && !e.
 /** `flow` is for phones: normal text sizes, and the box grows with its words. */
 function Card({ e, live, skip, flow }: { e: CardElement; live?: boolean; skip?: ReadonlySet<string>; flow?: boolean }) {
   const locale = useSettings((s) => s.locale);
-  const base = Math.max(17, Math.min(e.h > 230 && e.w > 300 ? 30 : 25, Math.sqrt(e.w * e.h) / 10.5));
+  const length = (e.title?.length ?? 0) + (e.text?.length ?? 0) + (e.big?.length ?? 0);
+  const base = Math.max(16, Math.min(e.h > 230 && e.w > 300 ? 30 : 25, Math.sqrt(e.w * e.h) / 10.5, length > 240 ? 19 : length > 150 ? 21 : 30));
   const f = (n: number) => (flow ? `${n}px` : `calc(${u(base * n)} * var(--fit, 1))`);
   const gap = (n: number) => (flow ? `${n * 10}px` : u(n * 10));
   const small = e.h < 90;
@@ -131,7 +137,7 @@ function Card({ e, live, skip, flow }: { e: CardElement; live?: boolean; skip?: 
   const body = (
     <>
       {e.icon && <span className="grid shrink-0 place-items-center rounded-[30%]" style={{ width: side, height: side, ...plate }}><Glyph name={e.icon} className="size-[58%]" /></span>}
-      <div className={cn('min-w-0 break-words', row && 'flex-1', alone && 'text-center')}>
+      <div className={cn('min-h-0 min-w-0 break-words [overflow-wrap:anywhere]', row && 'flex-1', alone && 'text-center')}>
         {e.big && <p className={cn('font-extrabold tracking-tight', e.look !== 'solid' && TEXT[e.tone])} style={{ fontSize: flow ? '30px' : `calc(${u(alone ? Math.min(e.h * 0.44, 72) : base * 2)} * var(--fit, 1))`, lineHeight: 1.1 }}><Rich text={e.big} plain /></p>}
         {e.title && <p className="font-bold tracking-tight" style={{ fontSize: flow ? '17px' : f(1.1), lineHeight: 1.25 }}><Rich text={e.title} plain /></p>}
         {e.text && <p className={cn(e.title && 'opacity-90')} style={{ fontSize: flow ? '15.5px' : f(e.title ? 0.94 : 1.02), lineHeight: 1.4, marginTop: e.title ? '.22em' : 0 }}><Rich text={e.text} plain={!live} skip={skip} /></p>}
@@ -155,7 +161,7 @@ export function ElementBody({ e, live, skip, marked }: { e: SlideElement; live?:
   switch (e.type) {
     case 'text':
       return (
-        <Fit deps={`${e.text}|${e.size}|${e.w}|${e.h}|${locale}|${live}`} className={cn('size-full overflow-hidden leading-[1.38] whitespace-pre-line', TEXT[e.tone ?? 'ink'])} style={{ fontSize: `calc(${u(e.size)} * var(--fit, 1))`, fontWeight: e.weight ?? 400, textAlign: e.align }}>
+        <Fit deps={`${e.text}|${e.size}|${e.w}|${e.h}|${locale}|${live}`} className={cn('size-full overflow-hidden break-words [overflow-wrap:anywhere] leading-[1.38] whitespace-pre-line', TEXT[e.tone ?? 'ink'])} style={{ fontSize: `calc(${u(e.size)} * var(--fit, 1))`, fontWeight: e.weight ?? 400, textAlign: e.align }}>
           {marked ? <span className="spot-marker"><Rich text={e.text} plain={!live || e.id === 'title'} skip={skip} /></span> : <Rich text={e.text} plain={!live || e.id === 'title'} skip={skip} />}
         </Fit>
       );
