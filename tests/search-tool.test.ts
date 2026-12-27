@@ -17,10 +17,6 @@ registerHooks({
   },
 });
 
-const { modelScene } = await import('../lib/ai/page.ts');
-
-const svg = "<svg viewBox='0 0 400 400'><rect width='400' height='400' fill='#fff'/><circle cx='200' cy='200' r='100'/><text x='200' y='200'>Cell</text></svg>";
-
 const { webRequestFrom, requestedWebSearch, MAX_SEARCHES } = await import('../lib/ai/search.ts');
 
 test('the model can call search_web with its own query and criteria, used as written', () => {
