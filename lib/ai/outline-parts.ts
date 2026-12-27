@@ -65,25 +65,33 @@ export async function planInParts(o: PartsOptions): Promise<PartsPlan> {
   const titleFound = objectsIn(titleAnswer).map((row) => row.title).find((t): t is string => typeof t === 'string' && t.trim().length >= 2);
   const title = (titleFound ?? o.request).trim().slice(0, 140);
 
-  // 2. The format: page titles and types only. The model may ask for one search first.
+  // 2. The page list in chunks of at most 4 pages, so every reply is short and quick.
+  //    The model may ask for one search before a chunk; its notes go into the next call.
   let notes = '';
-  let planned: { title: string; type: string }[] = [];
-  for (let attempt = 0; attempt < MAX_FORMAT_TRIES; attempt++) {
-    const answer = await step(o, `pages ${attempt + 1}`, 
-      `Plan exactly ${o.pages} pages for this lesson:\n<student>\n${o.request}\n</student>\n${notes ? `Web notes:\n${notes}\n` : ''}Reply with one JSON object per line, each with only "title" and "type" (one of ${o.kinds}). No points yet. If information is missing, reply with one line {"tool":"search_web","query":"a focused search","criteria":"what the results must contain"} and nothing else.`,
-      900,
-    );
-    const rows = objectsIn(answer);
-    const query = rows.map((row) => webRequestFrom(row)).find((q): q is string => !!q);
-    if (query) {
-      notes = [notes, await o.search(query)].filter(Boolean).join('\n').slice(0, 12_000);
-      continue;
+  const planned: { title: string; type: string }[] = [];
+  const CHUNK = 4;
+  for (let from = 0; from < o.pages; from += CHUNK) {
+    const to = Math.min(o.pages, from + CHUNK);
+    let got: { title: string; type: string }[] = [];
+    for (let attempt = 0; attempt < MAX_FORMAT_TRIES && got.length === 0; attempt++) {
+      const answer = await step(
+        o,
+        `pages ${from + 1}-${to}${attempt ? ` try ${attempt + 1}` : ''}`,
+        `Plan pages ${from + 1} to ${to} of a ${o.pages}-page lesson:\n<student>\n${o.request}\n</student>\n${planned.length ? `Pages already planned, do not repeat them: ${planned.map((page) => page.title).join('; ')}\n` : ''}${notes ? `Web notes:\n${notes}\n` : ''}Reply with one JSON object per line, each with only "title" and "type" (one of ${o.kinds}). Exactly ${to - from} lines. No points yet. If information is missing, reply with one line {"tool":"search_web","query":"a focused search","criteria":"what the results must contain"} and nothing else.`,
+        400,
+      );
+      const rows = objectsIn(answer);
+      const query = rows.map((row) => webRequestFrom(row)).find((q): q is string => !!q);
+      if (query) {
+        notes = [notes, await o.search(query)].filter(Boolean).join('\n').slice(0, 12_000);
+        continue;
+      }
+      got = rows.flatMap((row) => {
+        const found = pageLine.safeParse(row);
+        return found.success ? [found.data] : [];
+      }).filter((page) => !planned.some((other) => same(other.title, page.title))).slice(0, to - from);
     }
-    planned = rows.flatMap((row) => {
-      const found = pageLine.safeParse(row);
-      return found.success ? [found.data] : [];
-    }).filter((page, i, all) => all.findIndex((other) => same(other.title, page.title)) === i).slice(0, o.pages);
-    if (planned.length >= 2) break;
+    planned.push(...got);
   }
   if (planned.length < 2) throw new Error('The AI did not send a plan.');
 

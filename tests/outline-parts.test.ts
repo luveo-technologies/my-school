@@ -36,7 +36,7 @@ test('a lesson is planned in small parts: title, page list, then the contents in
     call: async (prompt) => {
       prompts.push(prompt);
       if (prompt.includes('short title')) return '{"title":"Photosynthesis"}';
-      if (prompt.includes('Plan exactly')) return pagesList.map((p) => JSON.stringify(p)).join('\n');
+      if (prompt.includes('Plan pages')) return pagesList.map((p) => JSON.stringify(p)).join('\n');
       const titles = [...prompt.matchAll(/^\d+\. (.+?) \(/gm)].map((m) => m[1]);
       return titles.map((title) => JSON.stringify({ title, points: [`About ${title}.`, 'A second point.'] })).join('\n');
     },
@@ -62,7 +62,7 @@ test('the model may ask for one search while planning, and the notes reach the n
     call: async (prompt) => {
       prompts.push(prompt);
       if (prompt.includes('short title')) return '{"title":"Photosynthesis"}';
-      if (prompt.includes('Plan exactly')) {
+      if (prompt.includes('Plan pages')) {
         formats++;
         if (formats === 1) return '{"tool":"search_web","query":"photosynthesis steps","criteria":"light and sugar"}';
         return pagesList.map((p) => JSON.stringify(p)).join('\n');
@@ -72,6 +72,27 @@ test('the model may ask for one search while planning, and the notes reach the n
   });
   assert.equal(searched, 'photosynthesis steps (light and sugar)');
   assert.equal(formats, 2);
-  assert.ok(prompts.filter((p) => p.includes('Plan exactly'))[1].includes('Plants use light.'));
+  assert.ok(prompts.filter((p) => p.includes('Plan pages'))[1].includes('Plants use light.'));
   assert.equal(plan.pages.length, 4);
+});
+
+test('a long lesson asks for its page list in chunks of four pages', async () => {
+  const prompts: string[] = [];
+  const eight = Array.from({ length: 8 }, (_, i) => ({ title: `Page ${i + 1}`, type: 'slide' }));
+  const plan = await planInParts({
+    request: 'Teach me the whole cell',
+    pages: 8,
+    kinds: 'slide|quiz|project',
+    search: async () => '',
+    call: async (prompt) => {
+      prompts.push(prompt);
+      if (prompt.includes('short title')) return '{"title":"The cell"}';
+      if (prompt.includes('Plan pages 1 to 4')) return eight.slice(0, 4).map((p) => JSON.stringify(p)).join('\n');
+      if (prompt.includes('Plan pages 5 to 8')) return eight.slice(4).map((p) => JSON.stringify(p)).join('\n');
+      return [...prompt.matchAll(/^\d+\. (.+?) \(/gm)].map((m) => JSON.stringify({ title: m[1], points: ['One.', 'Two.'] })).join('\n');
+    },
+  });
+  assert.equal(plan.pages.length, 8);
+  assert.equal(prompts.filter((p) => p.includes('Plan pages')).length, 2);
+  assert.ok(prompts.some((p) => p.includes('Plan pages 5 to 8') && p.includes('do not repeat them: Page 1; Page 2')));
 });
