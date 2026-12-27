@@ -104,6 +104,7 @@ export async function planInParts(o: PartsOptions): Promise<PartsPlan> {
     const answer = await step(o, `contents ${groups.indexOf(group) + 1} of ${groups.length}`,
       `Write the contents for these pages of a lesson called "${title}":\n${group.map((page, i) => `${i + 1}. ${page.title} (${page.type})`).join('\n')}\n${notes ? `Web notes, use only facts that fit and cite their websites:\n${notes}\n` : ''}For each page write two short teaching points, each under 100 characters. Reply with one JSON object per line: {"title":"the exact page title","points":["...","..."]}. Nothing else.`,
       1_500,
+      'off',
     );
     const written = objectsIn(answer).flatMap((row) => {
       const found = contentLine.safeParse(row);
