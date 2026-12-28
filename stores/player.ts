@@ -247,12 +247,19 @@ export const usePlayer = create<Store>()((set, get) => {
       let continueAfterChat = false;
       const add = (role: string, t = '') => {
         if (mine !== run) return;
+        // Reuse an empty bubble from the same speaker instead of stacking a second one.
+        const last = get().messages.at(-1);
+        if (role !== 'student' && last && last.role === role && !last.text) {
+          if (!sourceId) sourceId = last.id;
+          return;
+        }
         const id = newId('c');
         set((s) => ({ messages: [...s.messages, { id, role, text: t, at: Date.now() }] }));
         if (role !== 'student' && !sourceId) sourceId = id;
       };
       add('student', text);
       set({ asking: true, searching: false });
+      const before = get().messages.length;
       try {
         await chat(
           { text, mode: 'class', history, turn: history.length, ...contextOf(scene), slide: slideDescription(scene), boardOpen, boardShapes, material: course()?.topic === 'other' ? course()!.scenes.map((s) => `# ${s.title}\n${s.points.join('\n')}`).join('\n').slice(0, 20_000) : '' },
@@ -260,8 +267,9 @@ export const usePlayer = create<Store>()((set, get) => {
             turn: (role) => { add(role); if (mine === run) set({ caption: { role, text: '' }, talking: role }); },
             text: (piece) => {
               if (mine !== run) return;
-              set((s) => ({ messages: s.messages.map((m, i) => (i === s.messages.length - 1 ? { ...m, text: m.text + piece } : m)) }));
-              set((s) => ({ caption: s.caption && { ...s.caption, text: s.caption.text + piece } }));
+              // Each text event is one full line, so separate lines stay on separate lines.
+              set((s) => ({ messages: s.messages.map((m, i) => (i === s.messages.length - 1 ? { ...m, text: m.text ? `${m.text}\n${piece}` : piece } : m)) }));
+              set((s) => ({ caption: s.caption && { ...s.caption, text: s.caption.text ? `${s.caption.text}\n${piece}` : piece } }));
             },
             si: (si) => { if (mine === run) set((s) => ({ caption: s.caption && { ...s.caption, si } })); },
             action: (action) => { if (mine === run) applyBoardAction(action, () => { continueAfterChat = true; }); },
@@ -275,6 +283,15 @@ export const usePlayer = create<Store>()((set, get) => {
           },
           controller.signal,
         );
+        // Read the new reply aloud, line by line, in each speaker's voice.
+        if (mine === run && !controller.signal.aborted) {
+          for (const reply of get().messages.slice(before).filter((m) => m.role !== 'student')) {
+            for (const line of reply.text.split('\n').map((l) => l.trim()).filter(Boolean)) {
+              if (mine !== run || controller.signal.aborted) break;
+              await speak(spoken(line), roleOf(reply.role));
+            }
+          }
+        }
       } catch (error) {
         if (!controller.signal.aborted) add('teacher', error instanceof Error ? error.message : 'I could not answer that. Please ask again.');
       } finally {

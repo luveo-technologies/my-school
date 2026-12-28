@@ -105,6 +105,7 @@ test('chat tools are explicit and bounded', () => {
   const bilingual = parseChatProtocol('[[{"sinhala": "පැල ආහාර හදාගන්න", "english": "Plants need sunlight, water, and carbon dioxide to make food."}]]');
   assert.deepEqual(bilingual.filter((event) => event.type === 'text').map((event) => event.text), ['Plants need sunlight, water, and carbon dioxide to make food.', 'පැල ආහාර හදාගන්න']);
   assert.deepEqual(parseChatProtocol('[{"action": "open"}]'), [{ type: 'action', action: { type: 'WHITEBOARD_OPEN', clear: false } }]);
+  assert.deepEqual(parseChatProtocol('[[tool:whiteboard]] {"action":"draw","clear":true,"draw":[{"kind":"circle","x":200,"y":200,"r":40,"tone":"amber"}]}'), [{ type: 'action', action: { type: 'WHITEBOARD_DRAW', clear: true, shapes: [{ kind: 'circle', x: 200, y: 200, r: 40, tone: 'amber' }] } }]);
   assert.deepEqual(parseChatProtocol('[[tool:web_search]] {"query":""}'), []);
   assert.deepEqual(parseChatProtocol('[[tool:whiteboard]] {"action":"open"}'), [{ type: 'action', action: { type: 'WHITEBOARD_OPEN', clear: false } }]);
   assert.deepEqual(parseChatProtocol('[[tool:whiteboard]] {"action":"remove"}'), [{ type: 'action', action: { type: 'WHITEBOARD_REMOVE', clear: true } }]);

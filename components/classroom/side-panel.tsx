@@ -97,6 +97,7 @@ export function ClassChat({ roles, onAsk, className }: { roles: Role[]; onAsk: (
       <form onSubmit={send} className="flex gap-1.5 border-t p-3">
         <Input value={text} onChange={(e) => setText(e.target.value)} aria-label={t('Your question')} maxLength={1500} />
         <MicButton onText={(v) => setText((s) => (s ? `${s} ${v}` : v))} />
+        <MicButton browserOnly onText={(v) => setText((s) => (s ? `${s} ${v}` : v))} />
         <Button type="submit" size="icon" disabled={!text.trim() || asking} aria-label={t('Send')}><SendIcon className="rtl:rotate-180" /></Button>
       </form>
     </div>

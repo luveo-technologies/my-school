@@ -14,14 +14,14 @@ type Maker = new () => Recogniser;
 const maker = () => { const w = window as unknown as { SpeechRecognition?: Maker; webkitSpeechRecognition?: Maker }; return w.SpeechRecognition ?? w.webkitSpeechRecognition; };
 
 /** Voice typing. Uses the AI model when one is set, otherwise the browser's own. Hidden when neither can work. */
-export function MicButton({ onText, size = 'icon', className }: { onText: (text: string) => void; size?: 'icon' | 'icon-sm'; className?: string }) {
+export function MicButton({ onText, size = 'icon', className, browserOnly = false }: { onText: (text: string) => void; size?: 'icon' | 'icon-sm'; className?: string; browserOnly?: boolean }) {
   const t = useT();
   const mounted = useMounted();
   const cloud = useHasAi('stt');
   const locale = useSettings((s) => s.locale);
   const [state, setState] = useState<'idle' | 'on' | 'busy'>('idle');
   const stop = useRef<() => void>(() => {});
-  if (!mounted || (!cloud && !maker())) return null;
+  if (!mounted || (browserOnly ? !maker() : !cloud && !maker())) return null;
   const record = async () => {
     const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
     const rec = new MediaRecorder(stream);
@@ -60,7 +60,7 @@ export function MicButton({ onText, size = 'icon', className }: { onText: (text:
   const press = async () => {
     if (state === 'on') return stop.current();
     try {
-      if (cloud) await record();
+      if (cloud && !browserOnly) await record();
       else listen();
     } catch {
       toast.error(t('The microphone is blocked. Allow it in your browser, or type instead.'));
@@ -68,7 +68,7 @@ export function MicButton({ onText, size = 'icon', className }: { onText: (text:
     }
   };
   return (
-    <Button type="button" variant={state === 'on' ? 'default' : 'ghost'} size={size} className={className} onClick={() => void press()} disabled={state === 'busy'} aria-label={state === 'on' ? t('Stop recording') : t('Speak')} aria-pressed={state === 'on'}>
+    <Button type="button" variant={state === 'on' ? 'default' : 'ghost'} size={size} className={className} onClick={() => void press()} disabled={state === 'busy'} title={browserOnly ? t('Browser voice typing') : undefined} aria-label={state === 'on' ? t('Stop recording') : t('Speak')} aria-pressed={state === 'on'}>
       {state === 'busy' ? <Spinner /> : state === 'on' ? <SquareIcon /> : <MicIcon />}
     </Button>
   );

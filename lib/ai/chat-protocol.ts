@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import type { ActionDraft } from '@/types';
+import type { ActionDraft, BoardShape } from '@/types';
 import { drawBoard } from '@/lib/content/board';
 import { readJson } from './json';
 
@@ -17,6 +17,7 @@ const boardCall = z.object({
   write: z.array(z.string().max(120)).max(5).optional(),
   flow: z.array(z.string().max(60)).max(8).optional(),
   loop: z.boolean().optional(),
+  draw: z.array(z.record(z.string(), z.unknown())).max(24).optional(),
   say: z.string().max(700).optional(),
 });
 
@@ -35,13 +36,13 @@ function boardEvent(body: string): ChatProtocolEvent | null {
   if (body.trim().toLowerCase() === 'continue') return { type: 'action', action: { type: 'CONTINUE' } };
   const checked = boardCall.safeParse(objectOf(body));
   if (!checked.success) return null;
-  const { action, clear, write = [], flow = [], loop } = checked.data;
+  const { action, clear, write = [], flow = [], loop, draw = [] } = checked.data;
   if (action === 'show' || action === 'open') return { type: 'action', action: { type: 'WHITEBOARD_OPEN', clear: false } };
   if (action === 'hide' || action === 'close') return { type: 'action', action: { type: 'WHITEBOARD_HIDE', ...(clear === undefined ? {} : { clear }) } };
   if (action === 'remove') return { type: 'action', action: { type: 'WHITEBOARD_REMOVE', clear: clear ?? true } };
   if (action === 'continue') return { type: 'action', action: { type: 'CONTINUE' } };
-  if (!write.length && !flow.length) return null;
-  const drawn = drawBoard([{ write, flow, loop, say: '' }])[0];
+  if (!write.length && !flow.length && !draw.length) return null;
+  const drawn = drawBoard([{ write, flow, loop, draw: draw as BoardShape[], say: '' }])[0];
   return { type: 'action', action: { type: 'WHITEBOARD_DRAW', clear: clear ?? true, shapes: drawn.shapes } };
 }
 
